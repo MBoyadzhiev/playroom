@@ -53,9 +53,8 @@ export function HostParty({ view }: { view: RoomView }) {
         <ul className="mx-auto mt-8 grid max-w-3xl gap-3 text-left sm:grid-cols-2">
           {view.wolf?.roster?.map((card) => (
             <li key={card.name} className="overflow-hidden rounded-2xl bg-foam">
-              <CardPainting id={card.cardId} />
+              <CardPainting id={card.cardId} name={card.character} />
               <div className="px-4 py-3">
-                <p className="font-display text-2xl">{card.character}</p>
                 <p className="text-sm text-muted">
                   {card.name} · {card.role}
                   {card.alive ? "" : " · извън"}
@@ -316,9 +315,8 @@ export function PhoneResult({ view }: { view: RoomView }) {
         <ul className="mt-4 space-y-3">
           {view.wolf.roster.map((card) => (
             <li key={`${card.name}-${card.cardId}`} className="overflow-hidden rounded-2xl bg-foam">
-              <CardPainting id={card.cardId} />
+              <CardPainting id={card.cardId} name={card.character} />
               <div className="px-4 py-3">
-                <p className="font-display text-2xl">{card.character}</p>
                 <p className="text-sm text-muted">
                   {card.name} · {card.role}
                   {card.alive ? "" : " · извън"}

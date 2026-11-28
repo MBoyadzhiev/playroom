@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-export function CardPainting({ id }: { id: string }) {
+export function CardPainting({ id, name }: { id: string; name?: string }) {
   const [photo, setPhoto] = useState(true);
   return (
     <div className="living-portrait" data-card={id}>
@@ -11,7 +11,7 @@ export function CardPainting({ id }: { id: string }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={`/cards/${id}.jpg`}
-          alt=""
+          alt={name ?? ""}
           className="living-portrait-art"
           onError={() => setPhoto(false)}
         />
@@ -20,6 +20,7 @@ export function CardPainting({ id }: { id: string }) {
       )}
       <span className="living-portrait-shade" />
       <span className="living-portrait-light" />
+      {name ? <p className="living-portrait-name font-display">{name}</p> : null}
     </div>
   );
 }

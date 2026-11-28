@@ -10,10 +10,9 @@ export function RoleCard({
 }) {
   return (
     <article className="painted-card" data-role={card.role}>
-      <CardPainting id={card.id} />
+      <CardPainting id={card.id} name={card.name} />
       <div className="painted-card-plate">
         <p className="text-xs font-semibold tracking-[0.18em] opacity-70">{card.title}</p>
-        <h2 className="font-display mt-1 text-4xl">{card.name}</h2>
         <p className="mt-2 text-sm leading-relaxed opacity-80">{card.line}</p>
         {allies.length > 0 ? <p className="mt-3 text-sm font-semibold">Глутница: {allies.join(", ")}</p> : null}
       </div>

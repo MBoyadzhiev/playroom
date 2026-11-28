@@ -277,6 +277,23 @@ textarea {
   pointer-events: none;
 }
 
+.living-portrait-name {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 2;
+  margin: 0;
+  padding: 2.4rem 0.85rem 0.8rem;
+  background: linear-gradient(180deg, transparent, rgba(8, 6, 5, 0.92) 58%);
+  color: #f4eadc;
+  text-align: center;
+  font-size: 1.9rem;
+  line-height: 1;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+
 @keyframes portrait-drift {
   0%,
   100% {
