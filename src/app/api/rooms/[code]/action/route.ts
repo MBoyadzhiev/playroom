@@ -6,6 +6,8 @@ import { act } from "@/server/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+export const preferredRegion = "fra1";
 
 type Body = {
   token?: unknown;
@@ -44,6 +46,8 @@ function parseAction(body: Body): Action {
     case "add-bots":
     case "remove-bots":
     case "start":
+    case "ready":
+    case "spoke":
     case "next":
     case "reveal":
     case "lobby":

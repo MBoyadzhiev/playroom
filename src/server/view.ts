@@ -327,6 +327,9 @@ function countsOf(round: Room["round"]): { done: number; total: number } {
   if (round.game === "most-likely" && round.phase === "vote") {
     return { done: Object.keys(round.votes).length, total: round.playerIds.length };
   }
+  if (round.game === "impostor" && round.phase === "roles") {
+    return { done: round.ready?.length ?? 0, total: round.playerIds.length };
+  }
   if (round.game === "impostor" && round.phase === "vote") {
     return { done: Object.keys(round.votes).length, total: round.playerIds.length };
   }
@@ -358,6 +361,7 @@ function isReady(room: Room, playerId: string): boolean {
   const round = room.round;
   if (!round || !round.playerIds.includes(playerId)) return false;
   if (round.game === "most-likely" && round.phase === "vote") return Boolean(round.votes[playerId]);
+  if (round.game === "impostor" && round.phase === "roles") return (round.ready ?? []).includes(playerId);
   if (round.game === "impostor" && round.phase === "vote") return Boolean(round.votes[playerId]);
   if (round.game === "guess-who" && round.phase === "write") return Boolean(round.answers[playerId]);
   if (round.game === "guess-who" && round.phase === "guess") {

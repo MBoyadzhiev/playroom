@@ -7,6 +7,7 @@ export function QrCode({ value }: { value: string }) {
   const [src, setSrc] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!value) return;
     let live = true;
     QRCode.toDataURL(value, {
       margin: 1,
@@ -21,7 +22,7 @@ export function QrCode({ value }: { value: string }) {
     };
   }, [value]);
 
-  if (!src) return <div className="size-28 shrink-0 rounded-2xl bg-cream/80" />;
+  if (!value || !src) return <div className="size-28 shrink-0 rounded-2xl bg-cream/80" />;
   return (
     // QR is a generated data URL, not a content image.
     // eslint-disable-next-line @next/next/no-img-element

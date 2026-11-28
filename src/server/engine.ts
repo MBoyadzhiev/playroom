@@ -59,6 +59,7 @@ export type ImpostorRound = {
   playerIds: string[];
   turn: number;
   clue: { playerId: string; text: string } | null;
+  ready: string[];
   votes: Record<string, string>;
   scored: boolean;
 };
@@ -116,6 +117,8 @@ export type Action =
   | { type: "accuse"; targetId: string }
   | { type: "support" }
   | { type: "lynch"; yes: boolean }
+  | { type: "ready" }
+  | { type: "spoke" }
   | { type: "next" }
   | { type: "reveal" }
   | { type: "lobby" };
@@ -186,6 +189,10 @@ export function apply(
       return { room: partySupport(room, actor) };
     case "lynch":
       return { room: partyLynch(room, actor, action.yes) };
+    case "ready":
+      return { room: acknowledge(room, actor, rng) };
+    case "spoke":
+      return { room: spoke(room, actor, rng) };
     case "next":
       return { room: next(room, actor, rng) };
     case "reveal":
@@ -355,9 +362,11 @@ function start(room: Room, actor: Actor, rng: () => number): Room {
       playerIds,
       turn: 0,
       clue: null,
+      ready: playerIds.filter((id) => room.players.find((player) => player.id === id)?.isBot),
       votes: {},
       scored: false,
     };
+    if (room.round.ready.length === playerIds.length) return beginClues(room, rng);
     return room;
   }
 
@@ -440,25 +449,8 @@ function next(room: Room, actor: Actor, rng: () => number): Room {
   const round = room.round;
   if (!round) throw new GameError("Няма активен рунд.");
 
-  if (round.game === "impostor" && round.phase === "roles") {
-    round.phase = "clues";
-    round.turn = 0;
-    round.clue = clueFor(room, round, 0, rng);
-    return room;
-  }
-
-  if (round.game === "impostor" && round.phase === "clues") {
-    const upcoming = round.turn + 1;
-    if (upcoming >= round.playerIds.length) {
-      round.phase = "vote";
-      round.clue = null;
-      round.votes = {};
-      return room;
-    }
-    round.turn = upcoming;
-    round.clue = clueFor(room, round, upcoming, rng);
-    return room;
-  }
+  if (round.game === "impostor" && round.phase === "roles") return beginClues(room, rng);
+  if (round.game === "impostor" && round.phase === "clues") return advanceClue(room, rng);
 
   if (round.phase === "reveal") {
     if (round.game === "guess-who" && round.cursor < round.order.length - 1) {
@@ -587,6 +579,48 @@ function revealGuess(room: Room): Room {
     round.scoredCursor = round.cursor;
   }
   round.phase = "reveal";
+  return room;
+}
+
+function acknowledge(room: Room, actor: Actor, rng: () => number): Room {
+  if (actor.kind !== "player") throw new GameError("Думата се помни от телефона.");
+  const round = room.round;
+  if (!round || round.game !== "impostor" || round.phase !== "roles") throw new GameError("Сега не се помни дума.");
+  if (!round.playerIds.includes(actor.id)) throw new GameError("Влизаш от следващия рунд.");
+  if (!round.ready.includes(actor.id)) round.ready.push(actor.id);
+  if (round.playerIds.every((id) => round.ready.includes(id))) return beginClues(room, rng);
+  return room;
+}
+
+function spoke(room: Room, actor: Actor, rng: () => number): Room {
+  const round = room.round;
+  if (!round || round.game !== "impostor" || round.phase !== "clues") throw new GameError("Сега не се говори.");
+  const speaker = round.playerIds[round.turn];
+  if (actor.kind !== "player" || actor.id !== speaker) throw new GameError("Сега говори друг.");
+  return advanceClue(room, rng);
+}
+
+function beginClues(room: Room, rng: () => number): Room {
+  const round = room.round;
+  if (!round || round.game !== "impostor") return room;
+  round.phase = "clues";
+  round.turn = 0;
+  round.clue = clueFor(room, round, 0, rng);
+  return room;
+}
+
+function advanceClue(room: Room, rng: () => number): Room {
+  const round = room.round;
+  if (!round || round.game !== "impostor" || round.phase !== "clues") return room;
+  const upcoming = round.turn + 1;
+  if (upcoming >= round.playerIds.length) {
+    round.phase = "vote";
+    round.clue = null;
+    round.votes = {};
+    return room;
+  }
+  round.turn = upcoming;
+  round.clue = clueFor(room, round, upcoming, rng);
   return room;
 }
 

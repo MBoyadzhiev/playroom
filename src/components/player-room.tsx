@@ -2,6 +2,7 @@
 
 import { CueBar } from "@/components/cue-bar";
 import { GameGroups } from "@/components/game-groups";
+import { useJoinOrigin } from "@/components/join-origin";
 import { PhoneParty, PhoneResult } from "@/components/play-stages";
 import { QrCode } from "@/components/qr-code";
 import { RulesButton } from "@/components/rules-sheet";
@@ -161,33 +162,52 @@ function Phone({
   onLeave: () => void;
 }) {
   const table = gameInfo(view.game)?.place !== "screen";
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const origin = useJoinOrigin();
+  const lobby = view.phase === "lobby";
+  const joinUrl = origin ? `${origin}/p/${code}` : "";
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col px-4 py-5">
-      <header className="flex items-center justify-between gap-3 text-sm text-muted">
-        <span className="font-display tracking-[0.16em] text-cream">{spacedCode(code)}</span>
-        <RulesButton game={view.game} />
-        <span>{view.you?.name}</span>
-        <button type="button" className="underline-offset-4 hover:underline" onClick={onLeave}>
+      <header className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold tracking-[0.16em] text-muted">КОД ЗА ВЛИЗАНЕ</p>
+          <p className="font-display text-3xl tracking-[0.14em]">{spacedCode(code)}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+            {view.you?.name ? <span>Ти си {view.you.name}.</span> : null}
+            <RulesButton game={view.game} />
+          </div>
+        </div>
+        <button type="button" className="text-sm font-semibold text-muted underline-offset-4 hover:underline" onClick={onLeave}>
           Излез
         </button>
       </header>
 
-      {view.phase !== "lobby" ? (
+      {guiding && table && lobby ? (
+        <section className="mt-5 flex items-center gap-4 rounded-3xl bg-foam p-4">
+          <QrCode value={joinUrl || `/p/${code}`} />
+          <div>
+            <h2 className="font-display text-2xl leading-none">Покани другите</h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted">
+              Сканирай кода с телефона. Отваря се същата стая, без регистрация и без приложение.
+            </p>
+            {joinUrl ? <p className="mt-2 break-all text-xs font-semibold text-cream">{joinUrl}</p> : null}
+          </div>
+        </section>
+      ) : null}
+
+      {lobby ? null : (
         <div className="sticky top-0 z-10 -mx-4 mt-4 bg-ink/95 px-4 py-3 backdrop-blur">
           <CueBar cue={view.cue} />
         </div>
-      ) : null}
+      )}
 
       {view.secret ? <Secret secret={view.secret} compact={view.phase === "vote" || view.phase === "clues"} /> : null}
 
-      <main className="flex flex-1 flex-col justify-center py-6">
+      <main className={`flex flex-1 flex-col py-5 ${lobby ? "" : "justify-center"}`}>
         <Body view={view} pending={pending} guiding={guiding && table} onAct={onAct} onGuide={onGuide} />
         {banner ? <p className="mt-4 text-center text-coral">{banner}</p> : null}
       </main>
-      {guiding && table ? (
+      {guiding && table && !lobby ? (
         <footer className="flex flex-col items-center gap-3 pb-2">
-          {view.phase === "lobby" ? <QrCode value={`${origin}/p/${code}`} /> : null}
           <div className="flex flex-wrap justify-center gap-2">
             {view.controls.bots ? (
               <BigButton tone="ghost" disabled={pending} onClick={() => void onGuide({ type: "add-bots" })}>
@@ -278,23 +298,50 @@ function Body({
   }
 
   if (view.phase === "lobby") {
-    return <Lobby view={view} guiding={guiding} onGuide={onGuide} />;
+    return <Lobby view={view} pending={pending} guiding={guiding} onGuide={onGuide} />;
   }
 
   if (view.game === "split" || view.game === "five-second" || view.game === "draw" || view.game === "werewolf") {
     return <PhoneParty view={view} pending={pending} onAct={onAct} />;
   }
 
-  if (view.phase === "roles") return null;
+  if (view.phase === "roles") {
+    const me = view.players.find((player) => player.you);
+    return (
+      <div>
+        <p className="text-sm text-muted">
+          Готови {view.counts.done}/{view.counts.total}. Ботовете вече са готови.
+        </p>
+        {me?.ready ? (
+          <p className="mt-4 text-lg">Чакаш останалите да запомнят думата си.</p>
+        ) : (
+          <BigButton className="mt-4 w-full" disabled={pending} onClick={() => void onAct({ type: "ready" })}>
+            Запомних
+          </BigButton>
+        )}
+      </div>
+    );
+  }
 
   if (view.speaker) {
     return (
       <div className="text-center">
         <p className="text-sm font-semibold tracking-[0.16em] text-gold">
-          {view.speaker.index} / {view.speaker.total}
+          Подсказка {view.speaker.index} / {view.speaker.total}
         </p>
-        <h2 className="font-display mt-3 text-5xl">{view.speaker.yours ? "Твой ред е" : view.speaker.name}</h2>
-        <p className="mt-3 text-muted">{view.speaker.yours ? "Кажи една дума на глас." : "Слушай."}</p>
+        <h2 className="font-display mt-3 text-4xl">{view.speaker.yours ? "Твой ред е" : view.speaker.name}</h2>
+        {view.speaker.clue ? (
+          <p className="font-display mt-4 rounded-3xl bg-foam px-4 py-5 text-3xl">„{view.speaker.clue}“</p>
+        ) : (
+          <p className="mt-4 text-muted">Кажи една дума на глас, свързана с тайната. Не казвай самата дума.</p>
+        )}
+        {view.speaker.yours ? (
+          <BigButton className="mt-4 w-full" disabled={pending} onClick={() => void onAct({ type: "spoke" })}>
+            Казах думата
+          </BigButton>
+        ) : (
+          <p className="mt-3 text-muted">Слушай тази дума. Следващият идва след нея.</p>
+        )}
       </div>
     );
   }
@@ -314,6 +361,7 @@ function Body({
   if (view.ballot) {
     return (
       <div>
+        {view.game === "impostor" ? <h2 className="font-display text-center text-3xl">Кой е импосторът?</h2> : null}
         <Prompt view={view} />
         {view.answer && view.phase === "guess" ? <p className="mt-4 text-center text-2xl">„{view.answer.text}“</p> : null}
         <div className="mt-5 grid gap-2">
@@ -355,45 +403,81 @@ function Body({
 
 function Lobby({
   view,
+  pending,
   guiding,
   onGuide,
 }: {
   view: RoomView;
+  pending: boolean;
   guiding: boolean;
   onGuide: (body: Record<string, unknown>) => Promise<void>;
 }) {
   const [switching, setSwitching] = useState(false);
+  const info = gameInfo(view.game);
   return (
-    <div className="text-center">
-      <h2 className="font-display text-4xl">{view.gameName}</h2>
-      <p className="mt-3 text-lg text-muted">
-        {guiding ? "Кажи кода на другите. Стартът е от този телефон." : "Чакай човека, който отвори стаята."}
-      </p>
-      <ul className="mt-6 space-y-1 text-muted">
-        {view.players.map((player) => (
-          <li key={player.id}>
-            {player.name}
-            {player.you ? " · ти" : ""}
-          </li>
-        ))}
-      </ul>
+    <div className="text-left">
+      <p className="text-xs font-semibold tracking-[0.16em] text-gold">{info?.eyebrow}</p>
+      <h2 className="font-display mt-1 text-4xl">{view.gameName}</h2>
+      <p className="mt-2 text-muted">{info?.blurb}</p>
+
+      <section className="mt-6">
+        <h3 className="text-sm font-semibold tracking-[0.14em] text-muted">
+          В СТАЯТА · {view.players.length}
+          {info ? ` / поне ${info.min}` : ""}
+        </h3>
+        <ul className="mt-3 grid gap-2">
+          {view.players.map((player) => (
+            <li key={player.id} className="rounded-2xl bg-foam px-4 py-3 font-semibold">
+              {player.name}
+              {player.you ? " · ти" : ""}
+              {player.isBot ? " · бот" : ""}
+            </li>
+          ))}
+        </ul>
+      </section>
+
       {guiding ? (
-        <button type="button" className="mt-5 text-sm font-semibold text-gold" onClick={() => setSwitching((open) => !open)}>
-          {switching ? "Затвори игрите" : "Друга игра"}
-        </button>
-      ) : null}
-      {switching ? (
-        <div className="mt-4 text-left">
-          <GameGroups
-            selected={view.game}
-            disabled={!view.controls.pick}
-            onSelect={(game) => {
-              void onGuide({ type: "pick-game", game });
-              setSwitching(false);
-            }}
-          />
-        </div>
-      ) : null}
+        <section className="mt-6">
+          <h3 className="text-sm font-semibold tracking-[0.14em] text-muted">СЛЕДВАЩАТА СТЪПКА</h3>
+          <p className="mt-2 text-muted">
+            {view.controls.startHint
+              ? `${view.controls.startHint} Можеш да поканиш хора или да добавиш ботове.`
+              : "Всички нужни са вътре. „Започни“ пуска рунда на всеки телефон."}
+          </p>
+          <div className="mt-4 grid gap-2">
+            <BigButton disabled={pending || !view.controls.start} onClick={() => void onGuide({ type: "start" })}>
+              Започни
+            </BigButton>
+            {view.controls.bots ? (
+              <BigButton tone="ghost" disabled={pending} onClick={() => void onGuide({ type: "add-bots" })}>
+                Добави ботове
+              </BigButton>
+            ) : null}
+            {view.controls.clearBots ? (
+              <BigButton tone="ghost" disabled={pending} onClick={() => void onGuide({ type: "remove-bots" })}>
+                Махни ботовете
+              </BigButton>
+            ) : null}
+          </div>
+          <button type="button" className="mt-4 text-sm font-semibold text-gold" onClick={() => setSwitching((open) => !open)}>
+            {switching ? "Затвори игрите" : "Друга игра"}
+          </button>
+          {switching ? (
+            <div className="mt-4">
+              <GameGroups
+                selected={view.game}
+                disabled={!view.controls.pick}
+                onSelect={(game) => {
+                  void onGuide({ type: "pick-game", game });
+                  setSwitching(false);
+                }}
+              />
+            </div>
+          ) : null}
+        </section>
+      ) : (
+        <p className="mt-6 text-muted">Чакай човека, който отвори стаята. Стартът е от неговия телефон.</p>
+      )}
     </div>
   );
 }

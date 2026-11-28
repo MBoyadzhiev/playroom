@@ -234,4 +234,26 @@ for (const id of trial.round.alive) {
 }
 assert.equal(trial.round?.phase === "asleep" || trial.round?.phase === "reveal", true);
 
+let table = createRoom("IMP1", "host-token", "impostor");
+const seated = seat(table, "Марто");
+table = seated.room;
+table = apply(table, { kind: "host" }, { type: "add-bots" }, rng).room;
+table = apply(table, { kind: "host" }, { type: "start" }, rng).room;
+assert.equal(table.round?.phase, "roles");
+if (table.round?.game !== "impostor") throw new Error("expected impostor");
+assert.equal(table.round.ready.length, 3);
+table = apply(table, { kind: "player", id: seated.player.id }, { type: "ready" }, rng).room;
+assert.equal(table.round?.phase, "clues");
+for (let guard = 0; guard < 8 && table.round?.game === "impostor" && table.round.phase === "clues"; guard += 1) {
+  const speaker = table.round.playerIds[table.round.turn];
+  if (speaker === seated.player.id) {
+    assert.equal(table.round.clue, null);
+    table = apply(table, { kind: "player", id: seated.player.id }, { type: "spoke" }, rng).room;
+  } else {
+    assert.ok(table.round.clue?.text);
+    table = apply(table, { kind: "host" }, { type: "next" }, rng).room;
+  }
+}
+assert.equal(table.round?.phase, "vote");
+
 console.log("engine ok");

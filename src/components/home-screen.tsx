@@ -1,7 +1,6 @@
 "use client";
 
 import { GameGroups } from "@/components/game-groups";
-import { BigButton } from "@/components/ui";
 import { hostKey } from "@/lib/code";
 import { gameInfo, type GameId } from "@/lib/games";
 import Link from "next/link";
@@ -10,11 +9,10 @@ import { useState } from "react";
 
 export function HomeScreen() {
   const router = useRouter();
-  const [game, setGame] = useState<GameId>("most-likely");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function openRoom() {
+  async function openRoom(game: GameId) {
     setPending(true);
     setError(null);
     try {
@@ -44,42 +42,43 @@ export function HomeScreen() {
       </header>
 
       <main className="flex flex-1 flex-col justify-center py-12">
-        <p className="text-sm font-semibold tracking-[0.18em] text-gold">ПАРТИ В БРАУЗЪРА</p>
-        <h1 className="font-display mt-4 max-w-3xl text-5xl leading-[1.05] md:text-7xl">
-          Една стая.
+        <h1 className="font-display max-w-4xl text-4xl leading-[1.08] md:text-6xl">
+          Една компания.
           <br />
-          Всички вътре.
+          Един код.
+          <br />
+          Безброй поводи за смях.
         </h1>
-        <p className="mt-6 max-w-xl text-lg leading-relaxed text-muted">
-          Около масата стигат телефоните. Екран се пуска само за игрите, в които всички гледат едно и също.
+        <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted">
+          Съберете се около масата, отворете играта и поканете останалите. Всеки играе от телефона си. Без приложения, без
+          регистрации и без излишни приготовления.
         </p>
 
         <div className="mt-10">
-          <GameGroups selected={game} onSelect={setGame} />
+          <GameGroups selected={null} disabled={pending} onPlay={(game) => void openRoom(game)} />
         </div>
-
-        <div className="mt-8 flex flex-wrap items-center gap-4">
-          <BigButton onClick={() => void openRoom()} disabled={pending}>
-            {pending ? "Отваряме…" : gameInfo(game)?.place === "screen" ? "Отвори на екрана" : "Отвори на телефоните"}
-          </BigButton>
-          {error ? <p className="text-coral">{error}</p> : null}
-        </div>
+        {error ? <p className="mt-6 text-coral">{error}</p> : null}
       </main>
 
-      <ol className="grid gap-4 border-t border-cream/10 py-6 text-sm text-muted md:grid-cols-3">
-        <li>
-          <span className="font-display text-cream">1. Къде се играе</span>
-          <p className="mt-1">Около масата, или на един екран, ако играта го иска.</p>
-        </li>
-        <li>
-          <span className="font-display text-cream">2. Кодът</span>
-          <p className="mt-1">Другите влизат от телефона. Без акаунт.</p>
-        </li>
-        <li>
-          <span className="font-display text-cream">3. Рундът</span>
-          <p className="mt-1">Карти, гласове или рисунка. После още един.</p>
-        </li>
-      </ol>
+      <section className="border-t border-cream/10 py-8">
+        <h2 className="font-display text-3xl">Как се играе?</h2>
+        <ol className="mt-5 grid gap-4 text-sm text-muted md:grid-cols-3">
+          <li>
+            <span className="font-display text-lg text-cream">1. Създайте стая</span>
+            <p className="mt-1">Изберете игра и отворете своята стая.</p>
+          </li>
+          <li>
+            <span className="font-display text-lg text-cream">2. Поканете компанията</span>
+            <p className="mt-1">Споделете кода или QR кода. Всеки влиза от телефона си – без регистрация и без приложение.</p>
+          </li>
+          <li>
+            <span className="font-display text-lg text-cream">3. Започнете да играете</span>
+            <p className="mt-1">
+              Гласувайте, блъфирайте, рисувайте и се забавлявайте. Следващият рунд е само на един клик разстояние.
+            </p>
+          </li>
+        </ol>
+      </section>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { CueBar } from "@/components/cue-bar";
 import { GameGroups } from "@/components/game-groups";
+import { useJoinOrigin } from "@/components/join-origin";
 import { HostParty } from "@/components/play-stages";
 import { QrCode } from "@/components/qr-code";
 import { RulesButton } from "@/components/rules-sheet";
@@ -20,6 +21,7 @@ export function HostRoom({ code }: { code: string }) {
   const [copied, setCopied] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const joinOrigin = useJoinOrigin();
   const live = useLiveRoom(code, token ?? null);
   const lastBeat = useRef<string | null>(null);
 
@@ -86,8 +88,7 @@ export function HostRoom({ code }: { code: string }) {
   const view = live.view;
   if (!view) return <Splash label={live.error ?? "Свързваме екрана…"} />;
 
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
-  const joinUrl = `${origin}/p/${code}`;
+  const joinUrl = joinOrigin ? `${joinOrigin}/p/${code}` : "";
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-6xl flex-col px-5 py-6 md:px-10">
@@ -142,11 +143,9 @@ export function HostRoom({ code }: { code: string }) {
         )}
       </ul>
 
-      {view.phase !== "lobby" ? (
-        <div className="mt-6">
-          <CueBar cue={view.cue} large />
-        </div>
-      ) : null}
+      <div className="mt-6">
+        <CueBar cue={view.cue} large />
+      </div>
 
       <main className="rise flex flex-1 flex-col items-center justify-center py-10 text-center" key={view.beat}>
         <Stage view={view} onPick={(game) => void run({ type: "pick-game", game })} />

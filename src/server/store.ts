@@ -137,8 +137,8 @@ function arm(code: string) {
 
   const allBots = room.players.length > 0 && room.players.every((player) => player.isBot);
 
-  if (round.game === "impostor" && round.phase === "roles") {
-    later(code, allBots ? 1200 : 9000, () => {
+  if (round.game === "impostor" && round.phase === "roles" && allBots) {
+    later(code, 800, () => {
       const current = bucket().rooms.get(code);
       if (current?.round?.game === "impostor" && current.round.phase === "roles") {
         act(code, current.hostToken, { type: "next" });
@@ -148,7 +148,7 @@ function arm(code: string) {
 
   if (round.game === "impostor" && round.phase === "clues" && round.clue) {
     const turn = round.turn;
-    later(code, 2200, () => {
+    later(code, 4000, () => {
       const current = bucket().rooms.get(code);
       if (
         current?.round?.game === "impostor" &&

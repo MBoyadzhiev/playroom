@@ -5,6 +5,8 @@ import { read } from "@/server/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+export const preferredRegion = "fra1";
 
 export async function GET(request: Request, context: { params: Promise<{ code: string }> }) {
   try {
