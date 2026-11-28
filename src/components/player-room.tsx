@@ -1,0 +1,443 @@
+"use client";
+
+import { CueBar } from "@/components/cue-bar";
+import { GameGroups } from "@/components/game-groups";
+import { PhoneParty, PhoneResult } from "@/components/play-stages";
+import { QrCode } from "@/components/qr-code";
+import { RulesButton } from "@/components/rules-sheet";
+import { BigButton, Notice, Splash } from "@/components/ui";
+import { useLiveRoom, usePeek } from "@/components/use-room";
+import { hostKey, playerKey, spacedCode } from "@/lib/code";
+import { gameInfo } from "@/lib/games";
+import type { RoomView } from "@/lib/types";
+import { useEffect, useState } from "react";
+
+export function PlayerRoom({ code }: { code: string }) {
+  const [token, setToken] = useState<string | null | undefined>(undefined);
+  const [guide, setGuide] = useState<string | null>(null);
+  const [name, setName] = useState("");
+  const [pending, setPending] = useState(false);
+  const [banner, setBanner] = useState<string | null>(null);
+  const live = useLiveRoom(code, token ?? null);
+  const preview = usePeek(code, token === null);
+
+  useEffect(() => {
+    // The player token lives in localStorage, which is empty during SSR.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setToken(localStorage.getItem(playerKey(code)));
+    setGuide(localStorage.getItem(hostKey(code)));
+  }, [code]);
+
+  useEffect(() => {
+    if (!live.view?.speaker?.yours) return;
+    navigator.vibrate?.(30);
+  }, [live.view?.speaker?.yours, live.view?.beat]);
+
+  async function join() {
+    setPending(true);
+    setBanner(null);
+    try {
+      const response = await fetch(`/api/rooms/${code}/action`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "join", name }),
+      });
+      const data = (await response.json()) as { playerToken?: string; error?: string };
+      if (!response.ok || !data.playerToken) throw new Error(data.error ?? "Не успяхме да те вкараме.");
+      localStorage.setItem(playerKey(code), data.playerToken);
+      setToken(data.playerToken);
+    } catch (error) {
+      setBanner(error instanceof Error ? error.message : "Не успяхме да те вкараме.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function leave() {
+    localStorage.removeItem(playerKey(code));
+    setToken(null);
+  }
+
+  if (token === undefined) return <Splash />;
+  if (!token) {
+    return (
+      <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5">
+        <p className="font-display text-sm tracking-[0.22em]">PLAYROOM · {spacedCode(code)}</p>
+        <h1 className="font-display mt-6 text-5xl">Как да те викат?</h1>
+        <p className="mt-3 text-muted">
+          {preview.peek
+            ? preview.peek.playerCount > 0
+              ? `${preview.peek.gameName} · ${preview.peek.playerCount} вътре`
+              : preview.peek.gameName
+            : (preview.error ?? "Търсим стаята…")}
+        </p>
+        {guide ? <p className="mt-2 text-sm text-gold">Ти отвори стаята. След прякора пускаш играта от този телефон.</p> : null}
+        <input
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && name.trim()) void join();
+          }}
+          autoFocus
+          maxLength={16}
+          autoComplete="nickname"
+          aria-label="Име в стаята"
+          placeholder="Прякор"
+          className="mt-8 w-full rounded-3xl bg-foam px-5 py-5 text-2xl outline-none ring-cream/15 focus:ring-2"
+        />
+        {banner ? <p className="mt-3 text-coral">{banner}</p> : null}
+        <BigButton className="mt-6" disabled={pending || name.trim().length < 1} onClick={() => void join()}>
+          {pending ? "Влизаш…" : "Влизам"}
+        </BigButton>
+      </div>
+    );
+  }
+
+  if (!live.view) {
+    return live.error ? (
+      <Notice title="Стаята я няма">
+        <p>{live.error}</p>
+        <button type="button" className="mt-6 font-semibold text-coral" onClick={leave}>
+          Опитай с друго име
+        </button>
+      </Notice>
+    ) : (
+      <Splash label="Влизаме…" />
+    );
+  }
+
+  return (
+    <Phone
+      view={live.view}
+      code={code}
+      banner={banner ?? live.error}
+      pending={pending}
+      onLeave={leave}
+      guiding={Boolean(guide)}
+      onAct={async (body) => {
+        setPending(true);
+        setBanner(null);
+        try {
+          await live.act(body);
+        } catch (error) {
+          setBanner(error instanceof Error ? error.message : "Не стана.");
+        } finally {
+          setPending(false);
+        }
+      }}
+      onGuide={async (body) => {
+        if (!guide) return;
+        setPending(true);
+        setBanner(null);
+        try {
+          await live.act(body, guide);
+        } catch (error) {
+          setBanner(error instanceof Error ? error.message : "Не стана.");
+        } finally {
+          setPending(false);
+        }
+      }}
+    />
+  );
+}
+
+function Phone({
+  view,
+  code,
+  banner,
+  pending,
+  guiding,
+  onAct,
+  onGuide,
+  onLeave,
+}: {
+  view: RoomView;
+  code: string;
+  banner: string | null;
+  pending: boolean;
+  guiding: boolean;
+  onAct: (body: Record<string, unknown>) => Promise<void>;
+  onGuide: (body: Record<string, unknown>) => Promise<void>;
+  onLeave: () => void;
+}) {
+  const table = gameInfo(view.game)?.place !== "screen";
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col px-4 py-5">
+      <header className="flex items-center justify-between gap-3 text-sm text-muted">
+        <span className="font-display tracking-[0.16em] text-cream">{spacedCode(code)}</span>
+        <RulesButton game={view.game} />
+        <span>{view.you?.name}</span>
+        <button type="button" className="underline-offset-4 hover:underline" onClick={onLeave}>
+          Излез
+        </button>
+      </header>
+
+      {view.phase !== "lobby" ? (
+        <div className="sticky top-0 z-10 -mx-4 mt-4 bg-ink/95 px-4 py-3 backdrop-blur">
+          <CueBar cue={view.cue} />
+        </div>
+      ) : null}
+
+      {view.secret ? <Secret secret={view.secret} compact={view.phase === "vote" || view.phase === "clues"} /> : null}
+
+      <main className="flex flex-1 flex-col justify-center py-6">
+        <Body view={view} pending={pending} guiding={guiding && table} onAct={onAct} onGuide={onGuide} />
+        {banner ? <p className="mt-4 text-center text-coral">{banner}</p> : null}
+      </main>
+      {guiding && table ? (
+        <footer className="flex flex-col items-center gap-3 pb-2">
+          {view.phase === "lobby" ? <QrCode value={`${origin}/p/${code}`} /> : null}
+          <div className="flex flex-wrap justify-center gap-2">
+            {view.controls.bots ? (
+              <BigButton tone="ghost" disabled={pending} onClick={() => void onGuide({ type: "add-bots" })}>
+                Добави ботове
+              </BigButton>
+            ) : null}
+            {view.controls.clearBots ? (
+              <BigButton tone="ghost" disabled={pending} onClick={() => void onGuide({ type: "remove-bots" })}>
+                Махни ботовете
+              </BigButton>
+            ) : null}
+            {view.controls.lobby ? (
+              <BigButton tone="ghost" disabled={pending} onClick={() => void onGuide({ type: "lobby" })}>
+                Към игрите
+              </BigButton>
+            ) : null}
+            {view.controls.reveal ? (
+              <BigButton tone="ghost" disabled={pending} onClick={() => void onGuide({ type: "reveal" })}>
+                Покажи сега
+              </BigButton>
+            ) : null}
+            {view.controls.start ? (
+              <BigButton disabled={pending} onClick={() => void onGuide({ type: "start" })}>
+                Започни
+              </BigButton>
+            ) : null}
+            {view.controls.next ? (
+              <BigButton disabled={pending} onClick={() => void onGuide({ type: "next" })}>
+                {view.controls.nextLabel}
+              </BigButton>
+            ) : null}
+          </div>
+          {view.controls.startHint ? <p className="text-center text-sm text-muted">{view.controls.startHint}</p> : null}
+        </footer>
+      ) : null}
+    </div>
+  );
+}
+
+function Secret({
+  secret,
+  compact,
+}: {
+  secret: NonNullable<RoomView["secret"]>;
+  compact: boolean;
+}) {
+  if (compact) {
+    return (
+      <p className={`mt-4 rounded-2xl px-4 py-3 text-center font-semibold ${secret.isImpostor ? "bg-coral text-ink" : "bg-foam"}`}>
+        {secret.isImpostor ? "Ти си импосторът" : `Думата ти: ${secret.word}`}
+      </p>
+    );
+  }
+  return (
+    <div className={`rise mt-6 rounded-[2rem] px-5 py-8 text-center ${secret.isImpostor ? "bg-coral text-ink" : "bg-cream text-ink"}`}>
+      <p className="text-xs font-semibold tracking-[0.16em] opacity-60">
+        {secret.isImpostor ? "НЕ ПОКАЗВАЙ" : "ДУМАТА ТИ Е"}
+      </p>
+      <p className="font-display mt-3 text-5xl leading-none">{secret.isImpostor ? "Ти си импосторът" : secret.word}</p>
+      <p className="mt-4 text-base opacity-75">
+        {secret.isImpostor ? "Нямаш думата. Слушай и се вписвай." : "Една дума, когато дойде редът ти."}
+      </p>
+      <p className="mt-3 text-sm font-semibold opacity-70">Категория · {secret.category}</p>
+    </div>
+  );
+}
+
+function Body({
+  view,
+  pending,
+  guiding,
+  onAct,
+  onGuide,
+}: {
+  view: RoomView;
+  pending: boolean;
+  guiding: boolean;
+  onAct: (body: Record<string, unknown>) => Promise<void>;
+  onGuide: (body: Record<string, unknown>) => Promise<void>;
+}) {
+  if (view.sittingOut) {
+    return (
+      <div className="text-center">
+        <h2 className="font-display text-4xl">Рундът е тръгнал</h2>
+        <p className="mt-3 text-muted">Влизаш на следващия.</p>
+      </div>
+    );
+  }
+
+  if (view.phase === "lobby") {
+    return <Lobby view={view} guiding={guiding} onGuide={onGuide} />;
+  }
+
+  if (view.game === "split" || view.game === "five-second" || view.game === "draw" || view.game === "werewolf") {
+    return <PhoneParty view={view} pending={pending} onAct={onAct} />;
+  }
+
+  if (view.phase === "roles") return null;
+
+  if (view.speaker) {
+    return (
+      <div className="text-center">
+        <p className="text-sm font-semibold tracking-[0.16em] text-gold">
+          {view.speaker.index} / {view.speaker.total}
+        </p>
+        <h2 className="font-display mt-3 text-5xl">{view.speaker.yours ? "Твой ред е" : view.speaker.name}</h2>
+        <p className="mt-3 text-muted">{view.speaker.yours ? "Кажи една дума на глас." : "Слушай."}</p>
+      </div>
+    );
+  }
+
+  if (view.draft) return <Writer key={view.beat} view={view} pending={pending} onAct={onAct} />;
+
+  if (view.answer?.yours && view.phase === "guess") {
+    return (
+      <div className="text-center">
+        <h2 className="font-display text-4xl">Това е твой отговор.</h2>
+        <p className="mt-4 text-2xl">„{view.answer.text}“</p>
+        <p className="mt-4 text-muted">Мълчи и се усмихвай.</p>
+      </div>
+    );
+  }
+
+  if (view.ballot) {
+    return (
+      <div>
+        <Prompt view={view} />
+        {view.answer && view.phase === "guess" ? <p className="mt-4 text-center text-2xl">„{view.answer.text}“</p> : null}
+        <div className="mt-5 grid gap-2">
+          {view.ballot.options.map((option) => {
+            const selected = view.ballot?.selectedId === option.id;
+            return (
+              <button
+                key={option.id}
+                type="button"
+                disabled={pending}
+                onClick={() => void onAct({ type: "vote", targetId: option.id })}
+                className={`rounded-2xl px-4 py-4 text-left text-xl font-semibold ${
+                  selected ? "bg-coral text-ink" : "bg-foam"
+                }`}
+              >
+                {option.name}
+                {selected ? " · избрано" : ""}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-4 text-center text-sm text-muted">
+          {view.ballot.selectedId ? "Можеш да смениш, докато другите мислят." : "Гласът е таен."} {view.counts.done}/
+          {view.counts.total}
+        </p>
+      </div>
+    );
+  }
+
+  if (view.reveal) return <PhoneResult view={view} />;
+
+  return (
+    <div className="text-center">
+      <Prompt view={view} />
+      <p className="mt-4 text-muted">{view.rule}</p>
+    </div>
+  );
+}
+
+function Lobby({
+  view,
+  guiding,
+  onGuide,
+}: {
+  view: RoomView;
+  guiding: boolean;
+  onGuide: (body: Record<string, unknown>) => Promise<void>;
+}) {
+  const [switching, setSwitching] = useState(false);
+  return (
+    <div className="text-center">
+      <h2 className="font-display text-4xl">{view.gameName}</h2>
+      <p className="mt-3 text-lg text-muted">
+        {guiding ? "Кажи кода на другите. Стартът е от този телефон." : "Чакай човека, който отвори стаята."}
+      </p>
+      <ul className="mt-6 space-y-1 text-muted">
+        {view.players.map((player) => (
+          <li key={player.id}>
+            {player.name}
+            {player.you ? " · ти" : ""}
+          </li>
+        ))}
+      </ul>
+      {guiding ? (
+        <button type="button" className="mt-5 text-sm font-semibold text-gold" onClick={() => setSwitching((open) => !open)}>
+          {switching ? "Затвори игрите" : "Друга игра"}
+        </button>
+      ) : null}
+      {switching ? (
+        <div className="mt-4 text-left">
+          <GameGroups
+            selected={view.game}
+            disabled={!view.controls.pick}
+            onSelect={(game) => {
+              void onGuide({ type: "pick-game", game });
+              setSwitching(false);
+            }}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function Prompt({ view }: { view: RoomView }) {
+  if (!view.prompt) return null;
+  return (
+    <div className="text-center">
+      {view.game === "most-likely" ? (
+        <p className="text-xs font-semibold tracking-[0.16em] text-gold">КОЙ Е НАЙ-ВЕРОЯТНО ДА</p>
+      ) : null}
+      <h2 className="font-display mt-2 text-3xl leading-tight">{view.prompt}</h2>
+    </div>
+  );
+}
+
+function Writer({
+  view,
+  pending,
+  onAct,
+}: {
+  view: RoomView;
+  pending: boolean;
+  onAct: (body: Record<string, unknown>) => Promise<void>;
+}) {
+  const [text, setText] = useState(view.draft?.text ?? "");
+
+  return (
+    <div>
+      <h2 className="font-display text-center text-3xl leading-tight">{view.prompt}</h2>
+      <textarea
+        value={text}
+        onChange={(event) => setText(event.target.value.slice(0, 80))}
+        rows={3}
+        aria-label="Твоят отговор"
+        placeholder="Кратко и честно"
+        className="mt-5 w-full resize-none rounded-3xl bg-foam px-4 py-4 text-lg outline-none ring-cream/15 focus:ring-2"
+      />
+      <BigButton className="mt-4 w-full" disabled={pending || text.trim().length < 1} onClick={() => void onAct({ type: "answer", text })}>
+        {view.draft?.text ? "Смени отговора" : "Запиши"}
+      </BigButton>
+      <p className="mt-3 text-center text-sm text-muted">
+        {view.counts.done}/{view.counts.total} готови
+      </p>
+    </div>
+  );
+}

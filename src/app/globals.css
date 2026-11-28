@@ -1,0 +1,330 @@
+﻿@import "tailwindcss";
+
+@theme {
+  --color-ink: #140e0c;
+  --color-cream: #f4eadc;
+  --color-muted: #cbbba6;
+  --color-coral: #ff5c39;
+  --color-gold: #f0b429;
+  --color-mint: #8fd6b3;
+  --color-foam: #2a1c16;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  min-height: 100dvh;
+  background:
+    radial-gradient(1000px 520px at 100% -10%, rgba(255, 92, 57, 0.2), transparent 55%),
+    radial-gradient(780px 460px at -10% 110%, rgba(240, 180, 41, 0.12), transparent 50%),
+    #140e0c;
+  color: #f4eadc;
+  font-family: var(--font-manrope), sans-serif;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+::selection {
+  background: #ff5c39;
+  color: #140e0c;
+}
+
+.font-display {
+  font-family: var(--font-display), sans-serif;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rise {
+  animation: rise 420ms ease;
+}
+
+@keyframes bar {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.bar {
+  transform-origin: left center;
+  animation: bar 700ms ease;
+}
+
+.game-card {
+  position: relative;
+  min-height: 11.5rem;
+  overflow: hidden;
+  border-radius: 1.6rem;
+  color: #f4eadc;
+  background: #241812;
+}
+
+.game-card.is-selected {
+  outline: 3px solid #f4eadc;
+  outline-offset: 3px;
+}
+
+.game-card-hit {
+  display: flex;
+  width: 100%;
+  min-height: 11.5rem;
+  flex-direction: column;
+  padding: 1.1rem 1.15rem 2.5rem;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+}
+
+.game-card-hit:disabled {
+  cursor: default;
+}
+
+.game-kicker {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #f0b429;
+}
+
+.game-blurb {
+  margin-top: 0.55rem;
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: #cbbba6;
+}
+
+.game-card-rules {
+  position: absolute;
+  right: 0.9rem;
+  bottom: 0.75rem;
+  z-index: 1;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.game-motif {
+  position: absolute;
+  top: 0.85rem;
+  right: 0.85rem;
+  width: 4.5rem;
+  height: 3rem;
+  fill: currentColor;
+  stroke: currentColor;
+  opacity: 0.9;
+}
+
+.game-motif .cut {
+  fill: #140e0c;
+  stroke: #140e0c;
+}
+
+.game-motif .alt {
+  opacity: 0.55;
+}
+
+.game-card[data-game="most-likely"] {
+  background:
+    linear-gradient(160deg, rgba(255, 92, 57, 0.35), transparent 42%),
+    #3a1612;
+}
+
+.game-card[data-game="impostor"] {
+  background:
+    radial-gradient(120px 80px at 100% 0%, rgba(244, 234, 220, 0.2), transparent 70%),
+    #1a1714;
+}
+
+.game-card[data-game="guess-who"] {
+  background:
+    linear-gradient(135deg, rgba(240, 180, 41, 0.28), transparent 40%),
+    #2a2118;
+}
+
+.game-card[data-game="split"] {
+  background: linear-gradient(115deg, #6a4a12 0 46%, #12352a 54%);
+}
+
+.game-card[data-game="split"] .game-motif {
+  color: #f0b429;
+}
+
+.game-card[data-game="five-second"] {
+  background:
+    radial-gradient(90px 90px at 100% 0%, rgba(240, 180, 41, 0.35), transparent 70%),
+    #171a28;
+}
+
+.game-card[data-game="draw"] {
+  background:
+    linear-gradient(180deg, rgba(244, 234, 220, 0.08), transparent 40%),
+    #14202c;
+}
+
+.game-card[data-game="werewolf"] {
+  background:
+    radial-gradient(80px 80px at 88% 18%, rgba(244, 234, 220, 0.85), transparent 62%),
+    linear-gradient(180deg, #2a1020, #140c14 70%);
+}
+
+.role-card {
+  border-radius: 1.7rem;
+  padding: 1.15rem 1.15rem 1.25rem;
+  color: #140e0c;
+}
+
+.role-mark {
+  width: 4.2rem;
+  height: 2.6rem;
+  fill: currentColor;
+  stroke: currentColor;
+}
+
+.role-mark .alt {
+  opacity: 0.45;
+}
+
+.role-card[data-role="werewolf"] {
+  background:
+    radial-gradient(70px 50px at 90% 0%, #f4eadc, transparent 70%),
+    #7a2430;
+  color: #f4eadc;
+}
+
+.role-card[data-role="seer"] {
+  background:
+    radial-gradient(90px 70px at 100% 0%, #c9b6ff, transparent 60%),
+    #2a2148;
+  color: #f4eadc;
+}
+
+.role-card[data-role="doctor"] {
+  background: #d7efe2;
+  color: #143028;
+}
+
+.role-card[data-role="villager"] {
+  background: #f4eadc;
+  color: #140e0c;
+}
+
+
+.painted-card {
+  overflow: hidden;
+  border-radius: 1.6rem;
+  background: #f4eadc;
+  color: #140e0c;
+}
+
+.painted-card-plate {
+  padding: 1rem 1.1rem 1.2rem;
+}
+
+.card-painting {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.living-portrait {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 4 / 5;
+  background: #140e0c;
+}
+
+.living-portrait-art,
+.living-portrait .card-painting {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: center 30%;
+  animation: portrait-drift 7s ease-in-out infinite;
+}
+
+.living-portrait-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 55%, rgba(20, 14, 12, 0.45));
+  pointer-events: none;
+}
+
+.living-portrait-light {
+  position: absolute;
+  inset: -20%;
+  background: linear-gradient(115deg, transparent 35%, rgba(244, 234, 220, 0.18), transparent 62%);
+  mix-blend-mode: screen;
+  animation: portrait-light 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes portrait-drift {
+  0%,
+  100% {
+    transform: scale(1.04) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.1) translate3d(0, -2%, 0);
+  }
+}
+
+@keyframes portrait-light {
+  0%,
+  100% {
+    transform: translateX(-8%);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translateX(8%);
+    opacity: 0.85;
+  }
+}
+
+.painted-card[data-role="werewolf"] {
+  background: #2a1218;
+  color: #f4eadc;
+}
+
+.painted-card[data-role="seer"] {
+  background: #241838;
+  color: #f4eadc;
+}
+
+.painted-card[data-role="doctor"] {
+  background: #d7efe2;
+  color: #143028;
+}
+
+.painted-card[data-role="villager"] {
+  background: #f4eadc;
+  color: #140e0c;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise,
+  .bar,
+  .living-portrait-art,
+  .living-portrait .card-painting,
+  .living-portrait-light {
+    animation: none;
+  }
+}
