@@ -181,6 +181,8 @@ function Phone({
         </button>
       </header>
 
+      {lobby ? null : <PlayerRoster view={view} />}
+
       {guiding && table && lobby ? (
         <section className="mt-5 flex items-center gap-4 rounded-3xl bg-foam p-4">
           <QrCode value={joinUrl || `/p/${code}`} />
@@ -244,6 +246,36 @@ function Phone({
         </footer>
       ) : null}
     </div>
+  );
+}
+
+function PlayerRoster({ view }: { view: RoomView }) {
+  const min = gameInfo(view.game)?.min;
+  return (
+    <section className="mt-4" aria-label="Играчите в стаята">
+      <h2 className="text-xs font-semibold tracking-[0.14em] text-muted">
+        ИГРАЧИ · {view.players.length}
+        {min ? ` / поне ${min}` : ""}
+      </h2>
+      <ul className="mt-2 flex flex-wrap gap-2">
+        {view.players.map((player) => (
+          <li key={player.id} className="inline-flex items-center gap-2 rounded-full bg-foam px-3 py-1.5 text-sm">
+            <span className={!player.active || player.out ? "blur-[1px] opacity-50" : ""}>
+              <span className={player.you ? "text-gold" : ""}>{player.name}</span>
+            </span>
+            {player.isBot ? (
+              <span className="text-[10px] font-semibold tracking-wide text-muted">БОТ</span>
+            ) : null}
+            {!player.active ? (
+              <span className="text-[10px] font-semibold tracking-wide text-coral">ОФЛАЙН</span>
+            ) : null}
+            {player.out ? (
+              <span className="text-[10px] font-semibold tracking-wide text-muted">ИЗВЪН ИГРАТА</span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

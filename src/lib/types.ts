@@ -29,6 +29,7 @@ export type PlayerChip = {
   ready: boolean;
   you: boolean;
   out: boolean;
+  active: boolean;
 };
 
 export type Stroke = { x: number; y: number }[];

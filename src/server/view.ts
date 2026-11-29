@@ -13,7 +13,7 @@ import {
 } from "@/server/engine";
 import type { WolfRoleName } from "@/lib/types";
 
-export function project(room: Room, token: string): RoomView {
+export function project(room: Room, token: string, activePlayerIds: ReadonlySet<string> = new Set()): RoomView {
   const isHost = token === room.hostToken;
   const you = room.players.find((player) => player.token === token) ?? null;
   if (!isHost && !you) {
@@ -35,6 +35,7 @@ export function project(room: Room, token: string): RoomView {
     ready: isReady(room, player.id),
     you: player.id === you?.id,
     out: Boolean(round?.game === "werewolf" && round.playerIds.includes(player.id) && !round.alive.includes(player.id)),
+    active: player.isBot || activePlayerIds.has(player.id),
   }));
 
   const view: RoomView = {

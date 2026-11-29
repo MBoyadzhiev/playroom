@@ -40,7 +40,8 @@ During a round, every phone and the shared screen show a short briefing: what th
 3. Other phones open `/p/CODE` or scan the QR code, type a nickname, and receive a player token.
 4. The server is the authority. Secret words, werewolf roles, and the current drawing word are sent only to the phone that is allowed to see them.
 5. Phones stay in sync with a server-sent event stream, and they also poll every few seconds so a dropped stream does not freeze the table.
-6. Rooms live in the memory of the Node process. They disappear when that process stops, and they are dropped after four hours without activity.
+6. During a game, the host and player screens show a player roster; it is hidden in the lobby. Player requests and event-stream connections refresh presence; without a refresh for 15 seconds, a player appears inactive. This status does not remove them from the room or round.
+7. Rooms and presence live in the memory of the Node process. They disappear when that process stops, and rooms are dropped after four hours without activity.
 
 Bots exist so a room can be tried without a full table. They play the obvious moves. They are not a substitute for people.
 
@@ -117,6 +118,7 @@ Rooms are still stored in the memory of that one Node process. More than one ser
 npx tsc --noEmit
 npx eslint src --max-warnings 0
 npx tsx src/server/engine.test.ts
+npx tsx src/server/store.presence.test.ts
 ```
 
 `tsx` is not a saved dependency. `npx` downloads it for the test run. The test file drives the engine directly: votes, secret projection, werewolf roles, a doctor save, and a seer result that only the seer can see.

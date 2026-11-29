@@ -39,6 +39,9 @@ assert.equal(likely.room.scores[likely.players[0].id], 1);
 const likelyView = project(likely.room, "host-token");
 assert.equal(likelyView.reveal?.type, "most-likely");
 if (likelyView.reveal?.type === "most-likely") assert.equal(likelyView.reveal.headline, "Ана");
+const presenceView = project(likely.room, "host-token", new Set([likely.players[0].id]));
+assert.equal(presenceView.players.find((player) => player.id === likely.players[0].id)?.active, true);
+assert.equal(presenceView.players.find((player) => player.id === likely.players[1].id)?.active, false);
 
 const impostor = three("impostor");
 assert.equal(impostor.room.round?.game, "impostor");

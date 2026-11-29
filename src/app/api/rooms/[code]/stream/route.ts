@@ -39,7 +39,7 @@ export async function GET(request: Request, context: { params: Promise<{ code: s
         const message = error instanceof GameError ? error.message : "Стаята е затворена.";
         send({ error: message });
       }
-      unsubscribe = subscribe(code, () => {
+      unsubscribe = subscribe(code, token, () => {
         try {
           send(read(code, token));
         } catch (error) {

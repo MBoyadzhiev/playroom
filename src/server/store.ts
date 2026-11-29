@@ -19,6 +19,7 @@ type Bucket = {
   rooms: Map<string, Room>;
   listeners: Map<string, Set<() => void>>;
   timers: Map<string, NodeJS.Timeout[]>;
+  presence: Map<string, Map<string, { connections: number; lastSeenAt: number }>>;
 };
 
 const globalStore = globalThis as unknown as { __playroom?: Bucket; __playroomSweep?: NodeJS.Timeout };
@@ -29,12 +30,14 @@ function bucket(): Bucket {
       rooms: new Map(),
       listeners: new Map(),
       timers: new Map(),
+      presence: new Map(),
     };
   }
   return globalStore.__playroom;
 }
 
 const IDLE_MS = 1000 * 60 * 60 * 4;
+const PRESENCE_MS = 15_000;
 
 function actorFor(room: Room, token: string | null): Actor | null {
   if (!token) return null;
@@ -55,7 +58,9 @@ export function create(game: GameId | null): { code: string; hostToken: string }
 export function read(code: string, token: string | null): RoomView | RoomPeek {
   const room = requireRoom(code);
   if (!token) return peek(room);
-  return project(room, token);
+  const player = room.players.find((item) => item.token === token);
+  if (player && !player.isBot) touchPlayer(code, player.id);
+  return project(room, token, activePlayers(code));
 }
 
 export function act(code: string, token: string | null, action: Action): { view: RoomView; playerToken?: string } {
@@ -75,32 +80,87 @@ export function act(code: string, token: string | null, action: Action): { view:
     version: ROOM_VERSION,
     revision: (room.revision ?? 0) + 1,
   };
+  const issued = next.players.find((player) => !before.has(player.id) && !player.isBot);
+  if (actor.kind === "player") touchPlayer(code, actor.id);
+  if (issued) touchPlayer(code, issued.id);
   bucket().rooms.set(code, next);
   publish(code);
   arm(code);
 
-  const issued = next.players.find((player) => !before.has(player.id) && !player.isBot);
   const viewToken = issued?.token ?? token ?? "";
-  return { view: project(next, viewToken), playerToken: issued?.token };
+  return { view: project(next, viewToken, activePlayers(code)), playerToken: issued?.token };
 }
 
-export function subscribe(code: string, listener: () => void): () => void {
+export function subscribe(code: string, token: string, listener: () => void): () => void {
+  const room = requireRoom(code);
+  const player = room.players.find((item) => item.token === token && !item.isBot);
   const set = bucket().listeners.get(code) ?? new Set();
   set.add(listener);
   bucket().listeners.set(code, set);
+  if (player) {
+    const presence = roomPresence(code);
+    const current = presence.get(player.id) ?? { connections: 0, lastSeenAt: 0 };
+    current.connections += 1;
+    current.lastSeenAt = Date.now();
+    presence.set(player.id, current);
+    publish(code);
+  }
+  let subscribed = true;
   return () => {
+    if (!subscribed) return;
+    subscribed = false;
     set.delete(listener);
+    if (set.size === 0) bucket().listeners.delete(code);
+    if (player) {
+      const presence = roomPresence(code);
+      const current = presence.get(player.id);
+      if (current) {
+        current.connections = Math.max(0, current.connections - 1);
+        current.lastSeenAt = current.connections > 0 ? Date.now() : 0;
+        if (current.connections === 0) presence.delete(player.id);
+      }
+      if (presence.size === 0) bucket().presence.delete(code);
+      publish(code);
+    }
   };
+}
+
+function roomPresence(code: string) {
+  const allPresence = bucket().presence;
+  let roomPresence = allPresence.get(code);
+  if (!roomPresence) {
+    roomPresence = new Map<string, { connections: number; lastSeenAt: number }>();
+    allPresence.set(code, roomPresence);
+  }
+  return roomPresence;
+}
+
+function touchPlayer(code: string, playerId: string) {
+  const presence = roomPresence(code);
+  const current = presence.get(playerId) ?? { connections: 0, lastSeenAt: 0 };
+  current.lastSeenAt = Date.now();
+  presence.set(playerId, current);
+}
+
+function activePlayers(code: string) {
+  const active = new Set<string>();
+  const now = Date.now();
+  for (const [playerId, presence] of bucket().presence.get(code) ?? []) {
+    if (presence.lastSeenAt > 0 && now - presence.lastSeenAt <= PRESENCE_MS) active.add(playerId);
+  }
+  return active;
 }
 
 export function requireRoom(code: string): Room {
   const room = bucket().rooms.get(code);
   if (!room || room.version !== ROOM_VERSION) {
     bucket().rooms.delete(code);
+    bucket().presence.delete(code);
     throw new GameError("Няма такава стая.", 404);
   }
   if (Date.now() - room.touchedAt > IDLE_MS) {
     bucket().rooms.delete(code);
+    bucket().presence.delete(code);
     clearTimers(code);
     throw new GameError("Стаята е затворена.", 404);
   }
@@ -368,6 +428,7 @@ if (!globalStore.__playroomSweep) {
     for (const [code, room] of bucket().rooms) {
       if (now - room.touchedAt > IDLE_MS) {
         bucket().rooms.delete(code);
+        bucket().presence.delete(code);
         clearTimers(code);
       }
     }
