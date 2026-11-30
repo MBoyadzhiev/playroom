@@ -14,7 +14,7 @@ export async function GET(request: Request, context: { params: Promise<{ code: s
     const code = normalizeCode(raw);
     if (!code) throw new GameError("Няма такава стая.", 404);
     const token = new URL(request.url).searchParams.get("token");
-    return Response.json(read(code, token));
+    return Response.json(await read(code, token));
   } catch (error) {
     return fail(error);
   }

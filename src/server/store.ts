@@ -13,6 +13,14 @@ import {
   type Actor,
   type Room,
 } from "@/server/engine";
+import {
+  deleteSharedRoom,
+  loadSharedRoom,
+  markSeen,
+  saveSharedRoom,
+  sharedActive,
+  sharedRooms,
+} from "@/server/room-db";
 import { peek, project } from "@/server/view";
 
 type Bucket = {
@@ -47,7 +55,8 @@ function actorFor(room: Room, token: string | null): Actor | null {
   return null;
 }
 
-export function create(game: GameId | null): { code: string; hostToken: string } {
+export async function create(game: GameId | null): Promise<{ code: string; hostToken: string }> {
+  if (sharedRooms()) return createShared(game);
   const hostToken = randomToken();
   const code = makeCode(new Set(bucket().rooms.keys()));
   const room = createRoom(code, hostToken, game);
@@ -55,7 +64,8 @@ export function create(game: GameId | null): { code: string; hostToken: string }
   return { code, hostToken };
 }
 
-export function read(code: string, token: string | null): RoomView | RoomPeek {
+export async function read(code: string, token: string | null): Promise<RoomView | RoomPeek> {
+  if (sharedRooms()) return readShared(code, token);
   const room = requireRoom(code);
   if (!token) return peek(room);
   const player = room.players.find((item) => item.token === token);
@@ -63,7 +73,12 @@ export function read(code: string, token: string | null): RoomView | RoomPeek {
   return project(room, token, activePlayers(code));
 }
 
-export function act(code: string, token: string | null, action: Action): { view: RoomView; playerToken?: string } {
+export async function act(
+  code: string,
+  token: string | null,
+  action: Action,
+): Promise<{ view: RoomView; playerToken?: string }> {
+  if (sharedRooms()) return actShared(code, token, action);
   const room = requireRoom(code);
   let actor = actorFor(room, token);
   if (action.type === "join") {
@@ -91,7 +106,8 @@ export function act(code: string, token: string | null, action: Action): { view:
   return { view: project(next, viewToken, activePlayers(code)), playerToken: issued?.token };
 }
 
-export function subscribe(code: string, token: string, listener: () => void): () => void {
+export async function subscribe(code: string, token: string, listener: () => void): Promise<() => void> {
+  if (sharedRooms()) return subscribeShared(code, token, listener);
   const room = requireRoom(code);
   const player = room.players.find((item) => item.token === token && !item.isBot);
   const set = bucket().listeners.get(code) ?? new Set();
@@ -149,6 +165,126 @@ function activePlayers(code: string) {
     if (presence.lastSeenAt > 0 && now - presence.lastSeenAt <= PRESENCE_MS) active.add(playerId);
   }
   return active;
+}
+
+function dueAction(room: Room): Action | null {
+  const round = room.round;
+  if (!round) return null;
+  const now = Date.now();
+  if (round.game === "impostor" && round.phase === "discuss" && round.discussEndsAt !== null && round.discussEndsAt <= now) {
+    return { type: "next" };
+  }
+  if (round.game === "five-second" && round.phase === "perform" && round.endsAt <= now) return { type: "next" };
+  if (round.game === "draw" && round.phase === "draw" && round.endsAt <= now) return { type: "reveal" };
+  if (round.game === "werewolf" && round.phase === "discuss" && round.dayEndsAt !== null && round.dayEndsAt <= now) {
+    return { type: "next" };
+  }
+  if (round.game === "werewolf" && round.phase === "defense" && round.defenseEndsAt !== null && round.defenseEndsAt <= now) {
+    return { type: "next" };
+  }
+  return null;
+}
+
+async function createShared(game: GameId | null): Promise<{ code: string; hostToken: string }> {
+  const hostToken = randomToken();
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const code = makeCode(new Set());
+    const room = createRoom(code, hostToken, game);
+    if (await saveSharedRoom(code, room, -1)) {
+      bucket().rooms.set(code, room);
+      return { code, hostToken };
+    }
+  }
+  throw new GameError("Не успяхме да отворим стая. Опитай пак.");
+}
+
+async function takeShared(code: string): Promise<Room> {
+  const room = await loadSharedRoom(code);
+  if (!room || room.version !== ROOM_VERSION) {
+    await deleteSharedRoom(code);
+    throw new GameError("Няма такава стая.", 404);
+  }
+  if (Date.now() - room.touchedAt > IDLE_MS) {
+    await deleteSharedRoom(code);
+    throw new GameError("Стаята е затворена.", 404);
+  }
+  bucket().rooms.set(code, room);
+  return room;
+}
+
+async function settleShared(code: string) {
+  const room = await loadSharedRoom(code);
+  if (!room || room.version !== ROOM_VERSION) return;
+  const action = dueAction(room);
+  if (!action) return;
+  try {
+    await actShared(code, room.hostToken, action);
+  } catch {
+    /* another phone already moved the round */
+  }
+}
+
+async function actShared(
+  code: string,
+  token: string | null,
+  action: Action,
+): Promise<{ view: RoomView; playerToken?: string }> {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const room = await takeShared(code);
+    let actor = actorFor(room, token);
+    if (action.type === "join") {
+      actor = actor?.kind === "player" ? actor : { kind: "guest" };
+    } else if (!actor) {
+      throw new GameError("Нямаш достъп до тази стая.", 401);
+    }
+    const before = new Set(room.players.map((player) => player.id));
+    const expected = room.revision ?? 0;
+    const result = apply(room, actor, action);
+    const next: Room = {
+      ...result.room,
+      touchedAt: Date.now(),
+      version: ROOM_VERSION,
+      revision: expected + 1,
+    };
+    if (!(await saveSharedRoom(code, next, expected))) continue;
+    bucket().rooms.set(code, next);
+    const issued = next.players.find((player) => !before.has(player.id) && !player.isBot);
+    if (actor.kind === "player") await markSeen(code, actor.id, Date.now());
+    if (issued) await markSeen(code, issued.id, Date.now());
+    publish(code);
+    arm(code);
+    const viewToken = issued?.token ?? token ?? "";
+    return {
+      view: project(next, viewToken, await sharedActive(code, Date.now(), PRESENCE_MS)),
+      playerToken: issued?.token,
+    };
+  }
+  throw new GameError("Някой друг мръдна пръв. Опитай пак.");
+}
+
+async function readShared(code: string, token: string | null): Promise<RoomView | RoomPeek> {
+  await settleShared(code);
+  const room = await takeShared(code);
+  if (!token) return peek(room);
+  const player = room.players.find((item) => item.token === token);
+  if (player && !player.isBot) await markSeen(code, player.id, Date.now());
+  return project(room, token, await sharedActive(code, Date.now(), PRESENCE_MS));
+}
+
+async function subscribeShared(code: string, token: string, listener: () => void): Promise<() => void> {
+  const room = await takeShared(code);
+  const player = room.players.find((item) => item.token === token && !item.isBot);
+  const set = bucket().listeners.get(code) ?? new Set();
+  set.add(listener);
+  bucket().listeners.set(code, set);
+  if (player) await markSeen(code, player.id, Date.now());
+  let subscribed = true;
+  return () => {
+    if (!subscribed) return;
+    subscribed = false;
+    set.delete(listener);
+    if (set.size === 0) bucket().listeners.delete(code);
+  };
 }
 
 export function requireRoom(code: string): Room {

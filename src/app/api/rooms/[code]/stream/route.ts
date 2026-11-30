@@ -1,7 +1,7 @@
 import { normalizeCode } from "@/lib/code";
 import { GameError } from "@/server/engine";
 import { fail } from "@/server/http";
-import { read, requireRoom, subscribe } from "@/server/store";
+import { read, subscribe } from "@/server/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,8 +15,7 @@ export async function GET(request: Request, context: { params: Promise<{ code: s
     if (!code) throw new GameError("Няма такава стая.", 404);
     const token = new URL(request.url).searchParams.get("token");
     if (!token) throw new GameError("Нямаш достъп до тази стая.", 401);
-    requireRoom(code);
-    read(code, token);
+    await read(code, token);
   } catch (error) {
     return fail(error);
   }
@@ -29,24 +28,26 @@ export async function GET(request: Request, context: { params: Promise<{ code: s
   let heartbeat: NodeJS.Timeout | undefined;
 
   const stream = new ReadableStream({
-    start(controller) {
+    async start(controller) {
       const send = (payload: unknown) => {
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(payload)}\n\n`));
       };
+      const deliver = () => {
+        void read(code, token).then(
+          (view) => send(view),
+          (error: unknown) => {
+            const message = error instanceof GameError ? error.message : "Стаята е затворена.";
+            send({ error: message });
+          },
+        );
+      };
       try {
-        send(read(code, token));
+        send(await read(code, token));
       } catch (error) {
         const message = error instanceof GameError ? error.message : "Стаята е затворена.";
         send({ error: message });
       }
-      unsubscribe = subscribe(code, token, () => {
-        try {
-          send(read(code, token));
-        } catch (error) {
-          const message = error instanceof GameError ? error.message : "Стаята е затворена.";
-          send({ error: message });
-        }
-      });
+      unsubscribe = await subscribe(code, token, deliver);
       heartbeat = setInterval(() => {
         try {
           controller.enqueue(encoder.encode(`: ping\n\n`));

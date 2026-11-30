@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ["redis"],
   turbopack: {
     rules: {
       "*.css": {

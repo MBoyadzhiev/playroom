@@ -11,7 +11,7 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json().catch(() => ({}))) as { game?: unknown };
     const game = isGameId(body.game) ? body.game : null;
-    return Response.json(create(game));
+    return Response.json(await create(game));
   } catch (error) {
     return fail(error);
   }

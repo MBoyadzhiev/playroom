@@ -30,7 +30,7 @@ export async function POST(request: Request, context: { params: Promise<{ code: 
     if (!code) throw new GameError("Няма такава стая.", 404);
     const body = (await request.json().catch(() => ({}))) as Body;
     const token = typeof body.token === "string" ? body.token : null;
-    return Response.json(act(code, token, parseAction(body)));
+    return Response.json(await act(code, token, parseAction(body)));
   } catch (error) {
     return fail(error);
   }
