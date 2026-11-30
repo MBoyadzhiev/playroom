@@ -12,6 +12,18 @@ function seat(room: Room, name: string) {
   return { room: result.room, player };
 }
 
+function four(game: Room["game"]) {
+  let room = createRoom("AB7K", "host-token", game);
+  const seated: Player[] = [];
+  for (const name of ["Ана", "Борис", "Вера", "Гошо"]) {
+    const next = seat(room, name);
+    room = next.room;
+    seated.push(next.player);
+  }
+  room = apply(room, { kind: "host" }, { type: "start" }, rng).room;
+  return { room, players: seated };
+}
+
 function three(game: Room["game"] = "most-likely") {
   let room = createRoom("AB7K", "host-token", game);
   const seated: Player[] = [];
@@ -43,35 +55,58 @@ const presenceView = project(likely.room, "host-token", new Set([likely.players[
 assert.equal(presenceView.players.find((player) => player.id === likely.players[0].id)?.active, true);
 assert.equal(presenceView.players.find((player) => player.id === likely.players[1].id)?.active, false);
 
-const impostor = three("impostor");
+let short = createRoom("AB7K", "host-token", "impostor");
+short = seat(short, "Ана").room;
+short = seat(short, "Борис").room;
+assert.throws(() => apply(short, { kind: "host" }, { type: "start" }, rng), /поне 3/);
+
+const impostor = four("impostor");
 assert.equal(impostor.room.round?.game, "impostor");
 if (impostor.room.round?.game !== "impostor") throw new Error("expected impostor");
 const word = impostor.room.round.word;
+const hint = impostor.room.round.category;
 const hostView = project(impostor.room, "host-token");
 assert.equal(hostView.secret, null);
+assert.equal(hostView.category, null);
 assert.equal(JSON.stringify(hostView).includes(word), false);
-const traitor = impostor.players[0];
-assert.equal(impostor.room.round.impostorId, traitor.id);
+assert.equal(JSON.stringify(hostView).includes(hint), false);
+const traitor = impostor.players.find((player) => impostor.room.round?.game === "impostor" && impostor.room.round.impostorIds.includes(player.id));
+if (!traitor) throw new Error("expected an impostor");
+assert.equal(impostor.room.round.impostorIds.length, 1);
 const traitorView = project(impostor.room, traitor.token);
 assert.equal(traitorView.secret?.isImpostor, true);
 assert.equal(traitorView.secret?.word, null);
+assert.equal(traitorView.secret?.category, hint);
 assert.equal(JSON.stringify(traitorView).includes(word), false);
-const civilian = impostor.players[1];
+const civilian = impostor.players.find((player) => player.id !== traitor.id);
+if (!civilian) throw new Error("expected a civilian");
 const civilianView = project(impostor.room, civilian.token);
 assert.equal(civilianView.secret?.isImpostor, false);
 assert.equal(civilianView.secret?.word, word);
+assert.equal(civilianView.secret?.category, "");
+const bystander = project(impostor.room, impostor.players[2].token);
+assert.equal(bystander.secret?.isImpostor, false);
+assert.equal(JSON.stringify(bystander).includes(traitor.name) && bystander.cue.you?.includes("импостор"), false);
 
 impostor.room = apply(impostor.room, { kind: "host" }, { type: "next" }, rng).room;
 assert.equal(impostor.room.round?.phase, "clues");
 while (impostor.room.round?.game === "impostor" && impostor.room.round.phase === "clues") {
   impostor.room = apply(impostor.room, { kind: "host" }, { type: "next" }, rng).room;
 }
+assert.equal(impostor.room.round?.phase, "discuss");
+impostor.room = apply(impostor.room, { kind: "host" }, { type: "next" }, rng).room;
 assert.equal(impostor.room.round?.phase, "vote");
 assert.throws(
   () => apply(impostor.room, { kind: "player", id: civilian.id }, { type: "vote", targetId: civilian.id }, rng),
   /Посочи някой друг/,
 );
+impostor.room = apply(impostor.room, { kind: "player", id: civilian.id }, { type: "vote", targetId: traitor.id }, rng).room;
+assert.throws(
+  () => apply(impostor.room, { kind: "player", id: civilian.id }, { type: "vote", targetId: impostor.players[2].id }, rng),
+  /Вече гласува/,
+);
 for (const player of impostor.players) {
+  if (player.id === civilian.id) continue;
   const target = player.id === traitor.id ? civilian.id : traitor.id;
   impostor.room = apply(impostor.room, { kind: "player", id: player.id }, { type: "vote", targetId: target }, rng).room;
 }
@@ -84,14 +119,17 @@ const revealed = project(impostor.room, "host-token");
 assert.equal(revealed.reveal?.type, "impostor");
 if (revealed.reveal?.type === "impostor") assert.equal(revealed.reveal.caught, true);
 
-const escape = three("impostor");
+const escape = four("impostor");
 if (escape.room.round?.game !== "impostor") throw new Error("expected impostor");
-const mole = escape.players[0];
-const decoy = escape.players[1];
+const mole = escape.players.find((player) => escape.room.round?.game === "impostor" && escape.room.round.impostorIds.includes(player.id));
+const decoy = escape.players.find((player) => player.id !== mole?.id);
+if (!mole || !decoy) throw new Error("expected impostor and decoy");
 escape.room = apply(escape.room, { kind: "host" }, { type: "next" }, rng).room;
 while (escape.room.round?.phase === "clues") {
   escape.room = apply(escape.room, { kind: "host" }, { type: "next" }, rng).room;
 }
+assert.equal(escape.room.round?.phase, "discuss");
+escape.room = apply(escape.room, { kind: "host" }, { type: "next" }, rng).room;
 for (const player of escape.players) {
   const target = player.id === decoy.id ? mole.id : decoy.id;
   escape.room = apply(escape.room, { kind: "player", id: player.id }, { type: "vote", targetId: target }, rng).room;
@@ -257,6 +295,56 @@ for (let guard = 0; guard < 8 && table.round?.game === "impostor" && table.round
     table = apply(table, { kind: "host" }, { type: "next" }, rng).room;
   }
 }
+assert.equal(table.round?.phase, "discuss");
+table = apply(table, { kind: "host" }, { type: "next" }, rng).room;
 assert.equal(table.round?.phase, "vote");
+
+let fled = four("impostor");
+if (fled.room.round?.game !== "impostor") throw new Error("expected impostor");
+const runner = fled.players.find((player) => fled.room.round?.game === "impostor" && fled.room.round.impostorIds.includes(player.id));
+if (!runner) throw new Error("expected an impostor");
+fled.room = apply(fled.room, { kind: "player", id: runner.id }, { type: "leave" }, rng).room;
+assert.equal(fled.room.round?.phase, "reveal");
+if (fled.room.round?.game === "impostor") assert.equal(fled.room.round.fled, true);
+const after = project(fled.room, "host-token");
+assert.equal(after.reveal?.type, "impostor");
+if (after.reveal?.type === "impostor") {
+  assert.equal(after.reveal.caught, true);
+  assert.deepEqual(after.reveal.impostorNames, [runner.name]);
+}
+
+let crew = createRoom("IM2X", "host-token", "impostor");
+for (const name of ["Ана", "Борис", "Вера", "Гошо"]) crew = seat(crew, name).room;
+assert.throws(() => apply(crew, { kind: "host" }, { type: "impostors", count: 4 }, rng), /1 до 3/);
+crew = apply(crew, { kind: "host" }, { type: "impostors", count: 2 }, rng).room;
+assert.equal(crew.impostorCount, 2);
+const lobby = project(crew, "host-token");
+assert.equal(lobby.controls.bots, false);
+assert.equal(lobby.controls.clearBots, false);
+assert.equal(lobby.impostorSetup?.count, 2);
+assert.equal(lobby.impostorSetup?.max, 3);
+crew = apply(crew, { kind: "host" }, { type: "start" }, rng).room;
+if (crew.round?.game !== "impostor") throw new Error("expected impostor");
+assert.equal(crew.round.impostorIds.length, 2);
+const moles = crew.players.filter((player) => crew.round?.game === "impostor" && crew.round.impostorIds.includes(player.id));
+const townsfolk = crew.players.filter((player) => crew.round?.game === "impostor" && !crew.round.impostorIds.includes(player.id));
+assert.equal(moles.length, 2);
+assert.equal(townsfolk.length, 2);
+for (const mole of moles) {
+  const card = project(crew, mole.token);
+  assert.equal(card.secret?.isImpostor, true);
+  assert.equal(card.secret?.word, null);
+  assert.equal(JSON.stringify(card).includes(crew.round.word), false);
+}
+for (const person of townsfolk) {
+  const card = project(crew, person.token);
+  assert.equal(card.secret?.isImpostor, false);
+  assert.equal(card.secret?.word, crew.round.word);
+}
+assert.throws(() => apply(crew, { kind: "host" }, { type: "impostors", count: 1 }, rng), /преди рунда/);
+const packed = project(crew, "host-token");
+assert.equal(packed.impostorSetup?.count, 2);
+assert.equal(packed.controls.bots, false);
+assert.equal(JSON.stringify(packed).includes(crew.round.word), false);
 
 console.log("engine ok");

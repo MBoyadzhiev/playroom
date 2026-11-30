@@ -36,7 +36,7 @@ export function cueOf(room: Room, youId: string | null, isHost: boolean): Cue {
   }
 
   if (round.game === "impostor" && round.phase === "roles") {
-    const impostor = you === round.impostorId;
+    const impostor = you !== null && round.impostorIds.includes(you);
     return {
       kicker: "Тайната карта",
       title: "Погледни само своя телефон",
@@ -56,6 +56,14 @@ export function cueOf(room: Room, youId: string | null, isHost: boolean): Cue {
       title: `Говори ${name}`,
       room: "Казва се една дума на глас, свързана с тайната, без обяснение и без да се каже самата дума. Импосторът се опитва да звучи като останалите.",
       you: you ? (you === speaker ? "Твой ред е. Кажи една дума на глас." : "Слушай. Не подсказвай и не поправяй.") : null,
+    };
+  }
+  if (round.game === "impostor" && round.phase === "discuss") {
+    return {
+      kicker: "Разговор",
+      title: "Говорете една минута",
+      room: "Питайте, спорете, блъфирайте. Никой не казва тайната дума. После всеки посочва тайно един друг човек.",
+      you: you ? "Можеш пак да погледнеш своята дума, ако задържиш пръста." : null,
     };
   }
   if (round.game === "impostor" && round.phase === "vote") {

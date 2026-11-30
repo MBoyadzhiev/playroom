@@ -51,16 +51,19 @@ export type MostLikelyRound = {
 
 export type ImpostorRound = {
   game: "impostor";
-  phase: "roles" | "clues" | "vote" | "reveal";
+  phase: "roles" | "clues" | "discuss" | "vote" | "reveal";
   wordId: string;
   word: string;
   category: string;
-  impostorId: string;
+  impostorIds: string[];
+  impostorNames: string[];
   playerIds: string[];
   turn: number;
   clue: { playerId: string; text: string } | null;
   ready: string[];
   votes: Record<string, string>;
+  discussEndsAt: number | null;
+  fled: boolean;
   scored: boolean;
 };
 
@@ -91,11 +94,12 @@ export type Room = {
   game: GameId | null;
   players: Player[];
   scores: Record<string, number>;
+  impostorCount: number;
   used: Record<GameId, string[]>;
   round: Round | null;
 };
 
-export const ROOM_VERSION = 2;
+export const ROOM_VERSION = 3;
 export const PLAYER_CAP = 16;
 
 export type Actor =
@@ -108,6 +112,7 @@ export type Action =
   | { type: "pick-game"; game: GameId }
   | { type: "add-bots" }
   | { type: "remove-bots" }
+  | { type: "impostors"; count: number }
   | { type: "start" }
   | { type: "vote"; targetId: string }
   | { type: "answer"; text: string }
@@ -119,6 +124,7 @@ export type Action =
   | { type: "lynch"; yes: boolean }
   | { type: "ready" }
   | { type: "spoke" }
+  | { type: "leave" }
   | { type: "next" }
   | { type: "reveal" }
   | { type: "lobby" };
@@ -144,6 +150,7 @@ export function createRoom(code: string, hostToken: string, game: GameId | null)
     game,
     players: [],
     scores: {},
+    impostorCount: 1,
     used: GAME_IDS.reduce(
       (used, id) => {
         used[id] = [];
@@ -171,6 +178,8 @@ export function apply(
       return { room: addBots(room, actor) };
     case "remove-bots":
       return { room: removeBots(room, actor) };
+    case "impostors":
+      return { room: setImpostors(room, actor, action.count) };
     case "start":
       return { room: start(room, actor, rng) };
     case "vote":
@@ -193,6 +202,8 @@ export function apply(
       return { room: acknowledge(room, actor, rng) };
     case "spoke":
       return { room: spoke(room, actor, rng) };
+    case "leave":
+      return { room: leave(room, actor, rng) };
     case "next":
       return { room: next(room, actor, rng) };
     case "reveal":
@@ -214,11 +225,12 @@ export function voteCounts(votes: Record<string, string>, ids: string[]): Record
 }
 
 export function impostorCaught(round: ImpostorRound): boolean {
+  if (round.fled) return true;
   const tally = voteCounts(round.votes, round.playerIds);
   const max = Math.max(0, ...round.playerIds.map((id) => tally[id] ?? 0));
   if (max === 0) return false;
   const leaders = round.playerIds.filter((id) => tally[id] === max);
-  return leaders.length === 1 && leaders[0] === round.impostorId;
+  return leaders.length === 1 && round.impostorIds.includes(leaders[0]);
 }
 
 function assertHost(actor: Actor) {
@@ -227,6 +239,23 @@ function assertHost(actor: Actor) {
 
 function assertLobby(room: Room) {
   if (room.round) throw new GameError("Първо се върни в лобито.");
+}
+
+export function impostorLimit(playerCount: number): number {
+  return Math.min(3, Math.max(1, playerCount - 1));
+}
+
+function setImpostors(room: Room, actor: Actor, count: number): Room {
+  assertHost(actor);
+  if (room.game !== "impostor") throw new GameError("Тук няма импостори.");
+  const revealing = room.round?.game === "impostor" && room.round.phase === "reveal";
+  if (room.round && !revealing) throw new GameError("Броят се сменя преди рунда.");
+  const max = impostorLimit(room.players.length);
+  if (!Number.isInteger(count) || count < 1 || count > max) {
+    throw new GameError(max < 2 ? "Трябва да остане поне един с дума." : `Избери от 1 до ${max}.`);
+  }
+  room.impostorCount = count;
+  return room;
 }
 
 function playerName(room: Room, id: string): string {
@@ -352,18 +381,22 @@ function start(room: Room, actor: Actor, rng: () => number): Room {
     const picked = pickItem(secretWords, room.used.impostor, rng);
     room.used.impostor = picked.used;
     const word = picked.item as SecretWord;
+    const impostorIds = shuffle([...playerIds], rng).slice(0, Math.min(room.impostorCount || 1, playerIds.length - 1));
     room.round = {
       game: "impostor",
       phase: "roles",
       wordId: word.id,
       word: word.word,
       category: word.category,
-      impostorId: playerIds[Math.floor(rng() * playerIds.length)] ?? playerIds[0],
+      impostorIds,
+      impostorNames: impostorIds.map((id) => playerName(room, id)),
       playerIds,
       turn: 0,
       clue: null,
       ready: playerIds.filter((id) => room.players.find((player) => player.id === id)?.isBot),
       votes: {},
+      discussEndsAt: null,
+      fled: false,
       scored: false,
     };
     if (room.round.ready.length === playerIds.length) return beginClues(room, rng);
@@ -412,6 +445,7 @@ function vote(room: Room, actor: Actor, targetId: string, rng: () => number): Ro
 
   if (round.game === "impostor" && round.phase === "vote") {
     if (targetId === actor.id) throw new GameError("Посочи някой друг.");
+    if (round.votes[actor.id]) throw new GameError("Вече гласува.");
     round.votes[actor.id] = targetId;
     return maybeClose(room, rng);
   }
@@ -451,6 +485,7 @@ function next(room: Room, actor: Actor, rng: () => number): Room {
 
   if (round.game === "impostor" && round.phase === "roles") return beginClues(room, rng);
   if (round.game === "impostor" && round.phase === "clues") return advanceClue(room, rng);
+  if (round.game === "impostor" && round.phase === "discuss") return openVote(room);
 
   if (round.phase === "reveal") {
     if (round.game === "guess-who" && round.cursor < round.order.length - 1) {
@@ -541,12 +576,17 @@ function revealImpostor(room: Room): Room {
   const round = room.round;
   if (!round || round.game !== "impostor") return room;
   if (!round.scored) {
-    if (impostorCaught(round)) {
+    if (round.fled) {
+      for (const id of round.playerIds) room.scores[id] = (room.scores[id] ?? 0) + 1;
+    } else if (impostorCaught(round)) {
+      const tally = voteCounts(round.votes, round.playerIds);
+      const max = Math.max(0, ...round.playerIds.map((id) => tally[id] ?? 0));
+      const caughtId = round.playerIds.find((id) => tally[id] === max && round.impostorIds.includes(id));
       for (const [voter, target] of Object.entries(round.votes)) {
-        if (target === round.impostorId) room.scores[voter] = (room.scores[voter] ?? 0) + 1;
+        if (target === caughtId) room.scores[voter] = (room.scores[voter] ?? 0) + 1;
       }
     } else {
-      room.scores[round.impostorId] = (room.scores[round.impostorId] ?? 0) + 2;
+      for (const id of round.impostorIds) room.scores[id] = (room.scores[id] ?? 0) + 2;
     }
     round.scored = true;
   }
@@ -600,6 +640,48 @@ function spoke(room: Room, actor: Actor, rng: () => number): Room {
   return advanceClue(room, rng);
 }
 
+const DISCUSS_MS = 60_000;
+
+function leave(room: Room, actor: Actor, rng: () => number): Room {
+  if (actor.kind !== "player") throw new GameError("Излиза се от телефона.");
+  const id = actor.id;
+  if (!room.players.some((player) => player.id === id)) return room;
+  const round = room.round;
+  const playing =
+    round?.game === "impostor" && round.playerIds.includes(id) && round.phase !== "reveal";
+  room.players = room.players.filter((player) => player.id !== id);
+  if (!playing || !round || round.game !== "impostor") return room;
+
+  const wasImpostor = round.impostorIds.includes(id);
+  if (wasImpostor) round.impostorIds = round.impostorIds.filter((playerId) => playerId !== id);
+  const index = round.playerIds.indexOf(id);
+  round.playerIds = round.playerIds.filter((playerId) => playerId !== id);
+  round.ready = round.ready.filter((playerId) => playerId !== id);
+  delete round.votes[id];
+  if (wasImpostor && round.impostorIds.length === 0) {
+    round.fled = true;
+    return revealImpostor(room);
+  }
+  if (round.playerIds.length < 3) {
+    room.round = null;
+    return room;
+  }
+  if (round.phase === "roles" && round.playerIds.every((playerId) => round.ready.includes(playerId))) {
+    return beginClues(room, rng);
+  }
+  if (round.phase === "clues") {
+    const wasSpeaker = index === round.turn;
+    if (index < round.turn) round.turn -= 1;
+    if (round.turn >= round.playerIds.length) return beginDiscussion(room);
+    if (wasSpeaker || round.clue?.playerId === id) round.clue = clueFor(room, round, round.turn, rng);
+    return room;
+  }
+  if (round.phase === "vote" && round.playerIds.every((playerId) => round.votes[playerId])) {
+    return revealImpostor(room);
+  }
+  return room;
+}
+
 function beginClues(room: Room, rng: () => number): Room {
   const round = room.round;
   if (!round || round.game !== "impostor") return room;
@@ -613,14 +695,28 @@ function advanceClue(room: Room, rng: () => number): Room {
   const round = room.round;
   if (!round || round.game !== "impostor" || round.phase !== "clues") return room;
   const upcoming = round.turn + 1;
-  if (upcoming >= round.playerIds.length) {
-    round.phase = "vote";
-    round.clue = null;
-    round.votes = {};
-    return room;
-  }
+  if (upcoming >= round.playerIds.length) return beginDiscussion(room);
   round.turn = upcoming;
   round.clue = clueFor(room, round, upcoming, rng);
+  return room;
+}
+
+function beginDiscussion(room: Room): Room {
+  const round = room.round;
+  if (!round || round.game !== "impostor") return room;
+  round.phase = "discuss";
+  round.clue = null;
+  round.discussEndsAt = Date.now() + DISCUSS_MS;
+  return room;
+}
+
+function openVote(room: Room): Room {
+  const round = room.round;
+  if (!round || round.game !== "impostor") return room;
+  round.phase = "vote";
+  round.clue = null;
+  round.votes = {};
+  round.discussEndsAt = null;
   return room;
 }
 
@@ -628,7 +724,7 @@ function clueFor(room: Room, round: ImpostorRound, turn: number, rng: () => numb
   const id = round.playerIds[turn];
   const player = room.players.find((item) => item.id === id);
   if (!player?.isBot || !id) return null;
-  if (id === round.impostorId) {
+  if (round.impostorIds.includes(id)) {
     const text = vagueClues[Math.floor(rng() * vagueClues.length)] ?? "нещо";
     return { playerId: id, text };
   }

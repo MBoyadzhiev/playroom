@@ -1,6 +1,7 @@
 "use client";
 
 import { CueBar } from "@/components/cue-bar";
+import { ImpostorCount, ImpostorPhone } from "@/components/impostor-phone";
 import { GameGroups } from "@/components/game-groups";
 import { useJoinOrigin } from "@/components/join-origin";
 import { PhoneParty, PhoneResult } from "@/components/play-stages";
@@ -54,7 +55,14 @@ export function PlayerRoom({ code }: { code: string }) {
     }
   }
 
-  function leave() {
+  async function leave() {
+    if (token) {
+      try {
+        await live.act({ type: "leave" });
+      } catch {
+        /* the room drops this phone either way */
+      }
+    }
     localStorage.removeItem(playerKey(code));
     setToken(null);
   }
@@ -165,6 +173,19 @@ function Phone({
   const origin = useJoinOrigin();
   const lobby = view.phase === "lobby";
   const joinUrl = origin ? `${origin}/p/${code}` : "";
+  if (view.game === "impostor" && !lobby) {
+    return (
+      <ImpostorPhone
+        view={view}
+        banner={banner}
+        pending={pending}
+        guiding={guiding && table}
+        onAct={onAct}
+        onGuide={onGuide}
+        onLeave={onLeave}
+      />
+    );
+  }
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col px-4 py-5">
       <header className="flex items-start justify-between gap-3">
@@ -416,8 +437,14 @@ function Body({
           })}
         </div>
         <p className="mt-4 text-center text-sm text-muted">
-          {view.ballot.selectedId ? "Можеш да смениш, докато другите мислят." : "Гласът е таен."} {view.counts.done}/
-          {view.counts.total}
+          {view.game === "impostor"
+            ? view.ballot.selectedId
+              ? "Гласът е даден."
+              : "Гласът е таен и се дава веднъж."
+            : view.ballot.selectedId
+              ? "Можеш да смениш, докато другите мислят."
+              : "Гласът е таен."}{" "}
+          {view.counts.done}/{view.counts.total}
         </p>
       </div>
     );
@@ -473,9 +500,22 @@ function Lobby({
           <h3 className="text-sm font-semibold tracking-[0.14em] text-muted">СЛЕДВАЩАТА СТЪПКА</h3>
           <p className="mt-2 text-muted">
             {view.controls.startHint
-              ? `${view.controls.startHint} Можеш да поканиш хора или да добавиш ботове.`
+              ? view.game === "impostor"
+                ? view.controls.startHint
+                : `${view.controls.startHint} Можеш да поканиш хора или да добавиш ботове.`
               : "Всички нужни са вътре. „Започни“ пуска рунда на всеки телефон."}
           </p>
+          {guiding && view.impostorSetup ? (
+            <div className="mt-4">
+              <ImpostorCount
+                count={view.impostorSetup.count}
+                max={view.impostorSetup.max}
+                pending={pending}
+                tone="ink"
+                onPick={(count) => void onGuide({ type: "impostors", count })}
+              />
+            </div>
+          ) : null}
           <div className="mt-4 grid gap-2">
             <BigButton disabled={pending || !view.controls.start} onClick={() => void onGuide({ type: "start" })}>
               Започни

@@ -20,6 +20,7 @@ type Body = {
   pass?: unknown;
   points?: unknown;
   yes?: unknown;
+  count?: unknown;
 };
 
 export async function POST(request: Request, context: { params: Promise<{ code: string }> }) {
@@ -43,11 +44,15 @@ function parseAction(body: Body): Action {
     case "pick-game":
       if (!isGameId(body.game)) throw new GameError("Няма такава игра.");
       return { type: "pick-game", game: body.game };
+    case "impostors":
+      if (typeof body.count !== "number") throw new GameError("Избери брой.");
+      return { type: "impostors", count: body.count };
     case "add-bots":
     case "remove-bots":
     case "start":
     case "ready":
     case "spoke":
+    case "leave":
     case "next":
     case "reveal":
     case "lobby":

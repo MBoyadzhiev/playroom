@@ -206,6 +206,16 @@ function arm(code: string) {
     });
   }
 
+  if (round.game === "impostor" && round.phase === "discuss" && round.discussEndsAt) {
+    const wait = allBots ? 800 : Math.max(200, round.discussEndsAt - Date.now());
+    later(code, wait, () => {
+      const current = bucket().rooms.get(code);
+      if (current?.round?.game === "impostor" && current.round.phase === "discuss") {
+        act(code, current.hostToken, { type: "next" });
+      }
+    });
+  }
+
   if (round.game === "impostor" && round.phase === "clues" && round.clue) {
     const turn = round.turn;
     later(code, 4000, () => {

@@ -68,9 +68,8 @@ export type Reveal =
   | {
       type: "impostor";
       word: string;
-      impostorName: string;
+      impostorNames: string[];
       caught: boolean;
-      ballots: { voterName: string; targetName: string }[];
     }
   | {
       type: "guess";
@@ -144,6 +143,7 @@ export type RoomView = {
     misses: { name: string; text: string }[];
   } | null;
   wolf: WolfBoard | null;
+  impostorSetup: { count: number; max: number } | null;
   controls: {
     start: boolean;
     startHint: string | null;

@@ -6,6 +6,7 @@ import {
   displayName,
   GameError,
   impostorCaught,
+  impostorLimit,
   PLAYER_CAP,
   voteCounts,
   type Room,
@@ -49,7 +50,7 @@ export function project(room: Room, token: string, activePlayerIds: ReadonlySet<
     phase,
     sittingOut,
     prompt: promptOf(round),
-    category: round?.game === "impostor" && round.phase !== "reveal" ? round.category : null,
+    category: null,
     counts: countsOf(round),
     speaker: null,
     answer: null,
@@ -62,6 +63,13 @@ export function project(room: Room, token: string, activePlayerIds: ReadonlySet<
     judge: null,
     sketch: null,
     wolf: round?.game === "werewolf" ? wolfBoard(room, round, you?.id ?? null, isHost) : null,
+    impostorSetup:
+      game === "impostor"
+        ? {
+            count: Math.min(room.impostorCount || 1, impostorLimit(room.players.length)),
+            max: impostorLimit(room.players.length),
+          }
+        : null,
     controls: controlsOf(room),
     rule: ruleOf(room),
     beat: beatOf(room),
@@ -106,11 +114,11 @@ export function project(room: Room, token: string, activePlayerIds: ReadonlySet<
   if (round?.phase === "reveal") view.reveal = revealOf(room, round);
 
   if (you && round?.game === "impostor" && round.phase !== "reveal" && inRound) {
-    const impostor = you.id === round.impostorId;
+    const impostor = round.impostorIds.includes(you.id);
     view.secret = {
       isImpostor: impostor,
       word: impostor ? null : round.word,
-      category: round.category,
+      category: impostor ? round.category : "",
     };
   }
 
@@ -218,6 +226,7 @@ function deadlineOf(round: Room["round"]): number | null {
   if (round.game === "draw" && round.phase === "draw") return round.endsAt;
   if (round.game === "werewolf" && round.phase === "discuss") return round.dayEndsAt;
   if (round.game === "werewolf" && round.phase === "defense") return round.defenseEndsAt;
+  if (round.game === "impostor" && round.phase === "discuss") return round.discussEndsAt;
   return null;
 }
 
@@ -394,12 +403,8 @@ function controlsOf(room: Room): RoomView["controls"] {
   const min = info?.min ?? 2;
   const short = room.players.length < min;
   let nextLabel = "Напред";
-  if (round?.game === "impostor" && round.phase === "roles") nextLabel = "Към подсказките";
-  if (round?.game === "impostor" && round.phase === "clues") {
-    nextLabel = round.turn >= round.playerIds.length - 1 ? "Към гласуването" : "Следващият";
-  }
   if (round?.phase === "reveal" && round.game === "most-likely") nextLabel = "Още един";
-  if (round?.phase === "reveal" && round.game === "impostor") nextLabel = "Нова дума";
+  if (round?.phase === "reveal" && round.game === "impostor") nextLabel = "Нова игра";
   if (round?.phase === "reveal" && round.game === "guess-who") {
     nextLabel = round.cursor < round.order.length - 1 ? "Следващият отговор" : "Нов въпрос";
   }
@@ -442,18 +447,17 @@ function controlsOf(room: Room): RoomView["controls"] {
     start: !round && Boolean(room.game) && !short,
     startHint: !round && !room.game ? "Избери игра." : !round && short ? `Трябват поне ${min} души.` : null,
     next: Boolean(
-      (round?.game === "impostor" && (round.phase === "roles" || round.phase === "clues")) ||
-        round?.phase === "reveal" ||
+      (round?.phase === "reveal" && (round.game !== "impostor" || room.players.length >= 3)) ||
         (round?.game === "five-second" && round.phase === "perform") ||
         wolfNight ||
         (round?.game === "werewolf" && (round.phase === "discuss" || round.phase === "verdict")),
     ),
     nextLabel,
-    reveal: Boolean(canForce),
+    reveal: Boolean(canForce) && round?.game !== "impostor",
     lobby: Boolean(round),
     pick: !round,
-    bots: !round && room.players.length < PLAYER_CAP,
-    clearBots: !round && room.players.some((player) => player.isBot),
+    bots: !round && room.game !== "impostor" && room.players.length < PLAYER_CAP,
+    clearBots: !round && room.game !== "impostor" && room.players.some((player) => player.isBot),
   };
 }
 
@@ -470,7 +474,10 @@ function ruleOf(room: Room): string {
   if (round.game === "impostor" && round.phase === "clues") {
     return "По една дума, без обяснение. Импосторът се преструва.";
   }
-  if (round.game === "impostor" && round.phase === "vote") return "Кой се издаде? Гласът е таен.";
+  if (round.game === "impostor" && round.phase === "discuss") {
+    return "Една минута да говорите. Думата остава на телефоните.";
+  }
+  if (round.game === "impostor" && round.phase === "vote") return "Кой се издаде? Гласът е таен и се дава веднъж.";
   if (round.game === "impostor") return "Ако го хванете, точка за точния глас. Ако се измъкне — две за него.";
   if (round.game === "guess-who" && round.phase === "write") return "Напишете кратък отговор. Краткият е по-смешен.";
   if (round.game === "guess-who" && round.phase === "guess") return "Кой го е написал?";
@@ -518,12 +525,8 @@ function revealOf(room: Room, round: NonNullable<Room["round"]>): RoomView["reve
     return {
       type: "impostor",
       word: round.word,
-      impostorName: displayName(room, round.impostorId),
+      impostorNames: round.impostorNames,
       caught: impostorCaught(round),
-      ballots: Object.entries(round.votes).map(([voter, target]) => ({
-        voterName: displayName(room, voter),
-        targetName: displayName(room, target),
-      })),
     };
   }
 

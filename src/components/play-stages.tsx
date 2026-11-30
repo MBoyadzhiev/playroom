@@ -348,7 +348,11 @@ export function PhoneResult({ view }: { view: RoomView }) {
     return (
       <div className="text-center">
         <p className="text-sm font-semibold tracking-[0.16em] text-gold">{reveal.caught ? "ХВАНАХМЕ ГО" : "ИЗМЪКНА СЕ"}</p>
-        <h2 className="font-display mt-2 text-4xl">{reveal.impostorName}</h2>
+        {reveal.impostorNames.map((impostorName) => (
+          <h2 key={impostorName} className="font-display mt-2 text-4xl">
+            {impostorName}
+          </h2>
+        ))}
         <p className="mt-3 text-xl">Думата беше {reveal.word}</p>
       </div>
     );

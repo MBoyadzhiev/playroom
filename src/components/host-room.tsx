@@ -3,6 +3,7 @@
 import { CueBar } from "@/components/cue-bar";
 import { GameGroups } from "@/components/game-groups";
 import { useJoinOrigin } from "@/components/join-origin";
+import { ImpostorCount } from "@/components/impostor-phone";
 import { HostParty } from "@/components/play-stages";
 import { QrCode } from "@/components/qr-code";
 import { RulesButton } from "@/components/rules-sheet";
@@ -151,6 +152,17 @@ export function HostRoom({ code }: { code: string }) {
         <Stage view={view} onPick={(game) => void run({ type: "pick-game", game })} />
       </main>
 
+      {view.impostorSetup && (view.phase === "lobby" || view.reveal?.type === "impostor") ? (
+        <div className="pb-4">
+          <ImpostorCount
+            count={view.impostorSetup.count}
+            max={view.impostorSetup.max}
+            pending={pending}
+            tone="ink"
+            onPick={(count) => void run({ type: "impostors", count })}
+          />
+        </div>
+      ) : null}
       <footer className="flex flex-wrap items-center justify-center gap-3 pb-4">
         {view.controls.bots ? (
           <BigButton tone="ghost" disabled={pending} onClick={() => void run({ type: "add-bots" })}>
@@ -233,17 +245,14 @@ function Stage({ view, onPick }: { view: RoomView; onPick: (game: GameId) => voi
         <p className="text-sm font-semibold tracking-[0.16em] text-gold">
           {view.reveal.caught ? "ХВАНАХМЕ ГО" : "ИЗМЪКНА СЕ"}
         </p>
-        <h2 className="font-display mt-3 text-6xl md:text-8xl">{view.reveal.impostorName}</h2>
+        {view.reveal.impostorNames.map((impostorName) => (
+          <h2 key={impostorName} className="font-display mt-3 text-6xl md:text-8xl">
+            {impostorName}
+          </h2>
+        ))}
         <p className="mt-4 text-2xl">
           Думата беше <span className="font-display text-gold">{view.reveal.word}</span>
         </p>
-        <ul className="mx-auto mt-8 max-w-md space-y-1 text-left text-muted">
-          {view.reveal.ballots.map((ballot) => (
-            <li key={`${ballot.voterName}-${ballot.targetName}`}>
-              {ballot.voterName} → {ballot.targetName}
-            </li>
-          ))}
-        </ul>
       </div>
     );
   }
@@ -279,12 +288,20 @@ function Stage({ view, onPick }: { view: RoomView; onPick: (game: GameId) => voi
     );
   }
 
+  if (view.game === "impostor" && view.phase === "discuss") {
+    return (
+      <div>
+        <h2 className="font-display text-5xl md:text-7xl">Говорете.</h2>
+        <p className="mt-5 text-2xl text-muted">{view.rule}</p>
+      </div>
+    );
+  }
+
   if (view.phase === "roles") {
     return (
       <div>
         <h2 className="font-display text-5xl md:text-7xl">Погледнете телефоните.</h2>
         <p className="mt-5 text-2xl text-muted">{view.rule}</p>
-        {view.category ? <p className="mt-4 text-gold">Категория · {view.category}</p> : null}
       </div>
     );
   }

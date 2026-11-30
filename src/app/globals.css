@@ -289,12 +289,36 @@ textarea {
   color: #140e0c;
 }
 
+@keyframes impostor-name {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  78% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+
+.impostor-name {
+  animation: impostor-name 1.7s ease both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rise,
   .bar,
   .living-portrait-art,
   .living-portrait .card-painting,
-  .living-portrait-light {
+  .living-portrait-light,
+  .impostor-name {
     animation: none;
   }
 }
