@@ -1,9 +1,15 @@
 import { AVATAR_IDS, isAvatarId, PHOTO_LIMIT } from "@/lib/avatars";
+import type { WolfDeck } from "@/lib/wolf-flow";
 import { GAME_IDS, gameInfo, isGameId, type GameId } from "@/lib/games";
 import { guessPrompts, mostLikely, secretWords, vagueClues, type Prompt, type SecretWord } from "@/server/content";
+import { dropHatPlayer, hatAct, openHat, type HatMove, type HatRound } from "@/server/hat";
 import {
   beginParty,
+  chooseNarrator,
+  crossPlayer,
+  dealVillage,
   isPartyGame,
+  moveScript,
   partyAccuse,
   partyAnswer,
   partyForce,
@@ -82,9 +88,9 @@ export type GuessRound = {
   scoredCursor: number;
 };
 
-export type Round = MostLikelyRound | ImpostorRound | GuessRound | PartyRound;
+export type Round = MostLikelyRound | ImpostorRound | GuessRound | PartyRound | HatRound;
 
-export type { DrawRound, FiveRound, Point, Side, SplitRound, WerewolfRound };
+export type { DrawRound, FiveRound, HatRound, Point, Side, SplitRound, WerewolfRound };
 
 export type Room = {
   version: number;
@@ -116,6 +122,10 @@ export type Action =
   | { type: "remove-bots" }
   | { type: "impostors"; count: number }
   | { type: "start" }
+  | { type: "narrator"; targetId: string }
+  | { type: "deal"; deck: WolfDeck }
+  | { type: "script"; step: number }
+  | { type: "cross"; targetId: string }
   | { type: "vote"; targetId: string }
   | { type: "answer"; text: string }
   | { type: "side"; side: Side }
@@ -133,7 +143,8 @@ export type Action =
   | { type: "leave" }
   | { type: "next" }
   | { type: "reveal" }
-  | { type: "lobby" };
+  | { type: "lobby" }
+  | HatMove;
 
 export type ApplyResult = { room: Room; issuedToken?: string };
 
@@ -188,6 +199,14 @@ export function apply(
       return { room: setImpostors(room, actor, action.count) };
     case "start":
       return { room: start(room, actor, rng) };
+    case "narrator":
+      return { room: chooseNarrator(room, actor, action.targetId) };
+    case "deal":
+      return { room: dealVillage(room, actor, action.deck, rng) };
+    case "script":
+      return { room: moveScript(room, actor, action.step) };
+    case "cross":
+      return { room: crossPlayer(room, actor, action.targetId) };
     case "vote":
       return { room: vote(room, actor, action.targetId, rng) };
     case "answer":
@@ -224,6 +243,8 @@ export function apply(
       return { room: forceReveal(room, actor, rng) };
     case "lobby":
       return { room: toLobby(room, actor) };
+    case "hat":
+      return { room: hatAct(room, actor, action, rng) };
     default:
       throw new GameError("Непознато действие.");
   }
@@ -442,6 +463,11 @@ function start(room: Room, actor: Actor, rng: () => number): Room {
       guesses: {},
       scoredCursor: -1,
     };
+    return room;
+  }
+
+  if (room.game === "hat") {
+    openHat(room);
     return room;
   }
 
@@ -711,6 +737,7 @@ function leave(room: Room, actor: Actor, rng: () => number): Room {
   const round = room.round;
   const playing =
     round?.game === "impostor" && round.playerIds.includes(id) && round.phase !== "reveal";
+  if (round?.game === "hat") dropHatPlayer(room, id, rng);
   room.players = room.players.filter((player) => player.id !== id);
   if (!playing || !round || round.game !== "impostor") return room;
 

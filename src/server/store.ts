@@ -182,6 +182,9 @@ function dueAction(room: Room): Action | null {
   if (round.game === "werewolf" && round.phase === "defense" && round.defenseEndsAt !== null && round.defenseEndsAt <= now) {
     return { type: "next" };
   }
+  if (round.game === "hat" && round.phase === "play" && round.actorId && round.turnEndsAt !== null && round.turnEndsAt <= now) {
+    return { type: "hat", move: "time" };
+  }
   return null;
 }
 
@@ -385,6 +388,27 @@ function arm(code: string) {
   }
 
   armParty(code, room);
+  armHat(code, room);
+}
+
+function armHat(code: string, room: Room) {
+  const round = room.round;
+  if (!round || round.game !== "hat" || round.phase !== "play") return;
+  if (round.turnEndsAt && round.actorId) {
+    later(code, Math.max(200, round.turnEndsAt - Date.now()), () => {
+      const current = bucket().rooms.get(code);
+      if (current?.round?.game === "hat" && current.round.phase === "play" && current.round.actorId) {
+        act(code, current.hostToken, { type: "hat", move: "time" });
+      }
+    });
+  }
+  const waitingId = round.actorId ? null : round.order[round.cursor];
+  const waiting = room.players.find((player) => player.id === waitingId && player.isBot);
+  if (waiting) later(code, 800, () => botAct(code, waiting.id, { type: "hat", move: "draw" }));
+  if (round.actorId) {
+    const playing = room.players.find((player) => player.id === round.actorId && player.isBot);
+    if (playing) later(code, 1100, () => botAct(code, playing.id, { type: "hat", move: "got" }));
+  }
 }
 
 function botVote(code: string, playerId: string) {

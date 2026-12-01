@@ -1,6 +1,8 @@
 import { gameInfo } from "@/lib/games";
 import { wolfCard } from "@/lib/wolf-cards";
 import { cueOf } from "@/server/cue";
+import { HAT_WORDS, hatRoundCopy, type HatRound } from "@/server/hat";
+import { ROLE_COPY, recommendedWolves, scriptFor } from "@/lib/wolf-flow";
 import type { RoomPeek, RoomView } from "@/lib/types";
 import {
   displayName,
@@ -64,6 +66,7 @@ export function project(room: Room, token: string, activePlayerIds: ReadonlySet<
     judge: null,
     sketch: null,
     wolf: round?.game === "werewolf" ? wolfBoard(room, round, you?.id ?? null, isHost) : null,
+    hat: round?.game === "hat" ? hatBoard(room, round, you?.id ?? null, isHost) : null,
     impostorSetup:
       game === "impostor"
         ? {
@@ -228,6 +231,7 @@ function deadlineOf(round: Room["round"]): number | null {
   if (round.game === "werewolf" && round.phase === "discuss") return round.dayEndsAt;
   if (round.game === "werewolf" && round.phase === "defense") return round.defenseEndsAt;
   if (round.game === "impostor" && round.phase === "discuss") return round.discussEndsAt;
+  if (round.game === "hat" && round.phase === "play") return round.turnEndsAt;
   return null;
 }
 
@@ -237,30 +241,32 @@ function others(room: Room, ids: string[], self: string) {
 
 const ROLE_LABEL: Record<WolfRoleName, string> = {
   werewolf: "Върколак",
-  seer: "Гадател",
-  doctor: "Лечител",
+  alpha: "Алфа върколак",
+  seer: "Ясновидец",
+  doctor: "Доктор",
+  witch: "Вещица",
+  drunk: "Пияницата",
   villager: "Селянин",
 };
 
 function wolfBoard(room: Room, round: WerewolfRound, youId: string | null, isHost: boolean): RoomView["wolf"] {
   const role = youId ? round.roles[youId] : undefined;
   const showRole = Boolean(role) && !isHost;
-  const allies =
-    showRole && role === "werewolf"
-      ? round.playerIds.filter((id) => round.roles[id] === "werewolf" && id !== youId).map((id) => displayName(room, id))
-      : [];
+  const allies: string[] = [];
   const notes =
     showRole && role === "seer"
       ? round.seerLog.map((entry) => ({ name: displayName(room, entry.targetId), wolf: entry.wolf }))
       : [];
   const asked = round.seerAsk ? round.seerLog.find((entry) => entry.targetId === round.seerAsk) : undefined;
   const accusation = round.accusation;
+  const card = showRole && youId ? publicCard(round.cards[youId]) : null;
+  if (card && role && ROLE_COPY[role]) card.line = ROLE_COPY[role].full;
   return {
     step: stepLabel(round),
     script: round.note,
     detail: wolfDetail(room, round),
     yourRole: showRole && role ? role : null,
-    yourCard: showRole && youId ? publicCard(round.cards[youId]) : null,
+    yourCard: card,
     youAlive: youId ? round.alive.includes(youId) : false,
     allies,
     notes,
@@ -291,7 +297,68 @@ function wolfBoard(room: Room, round: WerewolfRound, youId: string | null, isHos
             character: wolfCard(round.cards[id])?.name ?? "",
           }))
         : null,
+    guide: wolfGuide(room, round, youId, isHost),
   };
+}
+
+function wolfGuide(room: Room, round: WerewolfRound, youId: string | null, isHost: boolean): NonNullable<RoomView["wolf"]>["guide"] {
+  const youModerate = Boolean(youId && round.moderatorId === youId && !isHost);
+  const active = round.playerIds.length;
+  if (round.phase === "narrator") {
+    return {
+      kind: "narrator",
+      youModerate: false,
+      say: "Кой ще бъде разказвач?",
+      hint: "Изберете един човек, който ще води играта. Той няма да участва като обикновен играч, а ще знае всички роли и ще направлява останалите през нощта и деня.",
+      stepIndex: 0,
+      stepTotal: 1,
+      active: Math.max(0, round.playerIds.length - 1),
+      recommendedWolves: 0,
+      deck: null,
+      seats: null,
+    };
+  }
+  if (round.phase === "roster") {
+    return {
+      kind: "roster",
+      youModerate,
+      say: "Разпределете ролите",
+      hint: "Изберете кои герои ще участват в играта. Разпределението трябва да съответства на броя на играчите.",
+      stepIndex: 0,
+      stepTotal: 1,
+      active,
+      recommendedWolves: recommendedWolves(active),
+      deck: round.deck,
+      seats: null,
+    };
+  }
+  if (round.phase === "script" || round.phase === "reveal") {
+    const steps = scriptFor(round.deck);
+    const step = steps[Math.min(round.scriptStep, steps.length - 1)];
+    const showSeats = youModerate || round.phase === "reveal";
+    return {
+      kind: round.phase === "reveal" ? "card" : youModerate ? "script" : "card",
+      youModerate,
+      say: round.phase === "reveal" ? round.note : (step?.say ?? round.note),
+      hint: step?.hint ?? "",
+      stepIndex: round.scriptStep,
+      stepTotal: steps.length,
+      active: round.alive.length,
+      recommendedWolves: recommendedWolves(active),
+      deck: round.deck,
+      seats: showSeats
+        ? round.playerIds.map((id) => ({
+            id,
+            name: displayName(room, id),
+            role: ROLE_LABEL[round.roles[id]] ?? "",
+            cardId: round.cards[id] ?? "",
+            alive: round.alive.includes(id),
+            line: ROLE_COPY[round.roles[id]]?.full ?? "",
+          }))
+        : null,
+    };
+  }
+  return null;
 }
 
 function publicCard(id: string | undefined): NonNullable<NonNullable<RoomView["wolf"]>["yourCard"]> | null {
@@ -302,6 +369,9 @@ function publicCard(id: string | undefined): NonNullable<NonNullable<RoomView["w
 
 function stepLabel(round: WerewolfRound): string {
   const labels: Record<WerewolfRound["phase"], string> = {
+    narrator: "Разказвач",
+    roster: "Роли",
+    script: "Нощ и ден",
     asleep: "Нощ",
     wolves: "Върколаците",
     doctor: "Лечителят",
@@ -365,6 +435,10 @@ function countsOf(round: Room["round"]): { done: number; total: number } {
   if (round.game === "werewolf" && round.phase === "verdict") {
     return { done: Object.keys(round.verdict).length, total: round.alive.length };
   }
+  if (round.game === "hat" && round.phase === "slips") {
+    const done = round.playerIds.filter((id) => round.slips.filter((slip) => slip.authorId === id).length >= HAT_WORDS).length;
+    return { done, total: round.playerIds.length };
+  }
   return { done: 0, total: 0 };
 }
 
@@ -386,6 +460,12 @@ function isReady(room: Room, playerId: string): boolean {
   }
   if (round.game === "five-second" && round.phase === "perform") return round.playerIds[round.turn] === playerId;
   if (round.game === "draw" && round.phase === "draw") return round.order[round.cursor] === playerId && round.strokes.length > 0;
+  if (round.game === "hat") {
+    if (round.phase === "teams") return round.teams.some((team) => team.playerIds.includes(playerId));
+    if (round.phase === "slips") return round.slips.filter((slip) => slip.authorId === playerId).length >= HAT_WORDS;
+    if (round.phase === "play") return round.actorId === playerId;
+    return true;
+  }
   if (round.game === "werewolf") {
     if (!round.alive.includes(playerId)) return false;
     const role = round.roles[playerId];
@@ -428,9 +508,13 @@ function controlsOf(room: Room): RoomView["controls"] {
     };
     nextLabel = labels[round.phase] ?? nextLabel;
   }
+  if (round?.game === "hat" && round.phase === "reveal") nextLabel = "Нова игра";
 
   const wolfNight =
     round?.game === "werewolf" &&
+    round.phase !== "narrator" &&
+    round.phase !== "roster" &&
+    round.phase !== "script" &&
     round.phase !== "reveal" &&
     round.phase !== "discuss" &&
     round.phase !== "verdict";
@@ -446,7 +530,16 @@ function controlsOf(room: Room): RoomView["controls"] {
 
   return {
     start: !round && Boolean(room.game) && !short,
-    startHint: !round && !room.game ? "Избери игра." : !round && short ? `Трябват поне ${min} души.` : null,
+    startHint:
+      !round && !room.game
+        ? "Избери игра."
+        : !round && short
+          ? room.game === "werewolf"
+            ? "Трябват поне 7 души, включително разказвача."
+            : room.game === "hat"
+              ? "Трябват поне 4 души, по двама във всеки отбор."
+              : `Трябват поне ${min} души.`
+          : null,
     next: Boolean(
       (round?.phase === "reveal" && (round.game !== "impostor" || room.players.length >= 3)) ||
         (round?.game === "five-second" && round.phase === "perform") ||
@@ -500,6 +593,10 @@ function ruleOf(room: Room): string {
   if (round.game === "draw" && round.phase === "draw") return "Рисувай без букви. Другите пишат догадката на телефона.";
   if (round.game === "draw") return "Позналият и рисувачът взимат по точка.";
   if (round.game === "werewolf") return round.note || "Екранът води нощта. Картите остават на телефоните.";
+  if (round.game === "hat" && round.phase === "teams") return "Разделете се на отбори и им дайте имена.";
+  if (round.game === "hat" && round.phase === "slips") return "Всеки пише по пет думи. Другите не ги виждат.";
+  if (round.game === "hat" && round.phase === "play") return "Думата стои само на телефона на този, който обяснява.";
+  if (round.game === "hat") return "Печели отборът с най-много познати думи от трите кръга.";
   return "Гледай екрана.";
 }
 
@@ -512,7 +609,62 @@ function beatOf(room: Room): string {
   if (round.game === "five-second") return `five:${round.phase}:${round.promptId}:${round.turn}`;
   if (round.game === "draw") return `draw:${round.phase}:${round.promptId}:${round.cursor}`;
   if (round.game === "most-likely") return `most:${round.phase}:${round.promptId}`;
-  return `wolf:${round.phase}:${round.introTurn}:${round.accusation?.targetId ?? ""}:${round.nightVictim ?? ""}:${round.winner ?? ""}`;
+  if (round.game === "hat") {
+    return `hat:${round.phase}:${round.roundIndex}:${round.cursor}:${round.hat.length}:${round.heldId ?? ""}:${round.actorId ?? ""}`;
+  }
+  return `wolf:${round.phase}:${round.scriptStep}:${round.alive.length}:${round.winner ?? ""}`;
+}
+
+function hatBoard(room: Room, round: HatRound, youId: string | null, isHost: boolean): NonNullable<RoomView["hat"]> {
+  const copy = hatRoundCopy(round);
+  const youTeam = youId ? round.teams.find((team) => team.playerIds.includes(youId)) : undefined;
+  const actorId = round.actorId;
+  const actorTeam = actorId ? round.teams.find((team) => team.playerIds.includes(actorId)) : undefined;
+  const held = round.heldId ? round.slips.find((slip) => slip.id === round.heldId) : undefined;
+  const showWord = Boolean(held && youId && actorId === youId && !isHost);
+  const names = ["Описание", "Една дума", "Пантомима", "Равенство"];
+  const rounds = names
+    .map((name, index) => ({
+      name,
+      scores: round.teams.map((team) => round.history[team.id]?.[index] ?? 0),
+    }))
+    .filter((column, index) => round.teams.some((team) => round.history[team.id]?.[index] !== undefined));
+  return {
+    phase: round.phase,
+    teams: round.teams.map((team) => ({
+      id: team.id,
+      name: team.name,
+      members: team.playerIds.map((id) => ({ id, name: displayName(room, id) })),
+      score: round.scores[team.id] ?? 0,
+      yours: team.id === youTeam?.id,
+    })),
+    youTeamId: youTeam?.id ?? null,
+    roundName: copy.name,
+    roundRule: copy.rule,
+    roundIndex: round.roundIndex,
+    wordsEach: HAT_WORDS,
+    yourWords:
+      youId && round.phase === "slips"
+        ? round.slips.filter((slip) => slip.authorId === youId).map((slip) => ({ id: slip.id, text: slip.text }))
+        : [],
+    entered: round.slips.length,
+    needed: round.playerIds.length * HAT_WORDS,
+    hatLeft: round.hat.length + (round.heldId ? 1 : 0),
+    actorId,
+    actorName: actorId ? displayName(room, actorId) : round.order[round.cursor] ? displayName(room, round.order[round.cursor] ?? "") : null,
+    actorTeam: actorTeam?.name ?? (round.order[round.cursor] ? teamName(round, round.order[round.cursor] ?? "") : null),
+    yourTurn: Boolean(youId && !isHost && round.order[round.cursor] === youId),
+    running: Boolean(actorId),
+    word: showWord ? (held?.text ?? null) : null,
+    deadline: round.turnEndsAt,
+    overtime: round.overtime,
+    winnerName: round.winnerId ? (round.teams.find((team) => team.id === round.winnerId)?.name ?? null) : null,
+    rounds,
+  };
+}
+
+function teamName(round: HatRound, playerId: string): string | null {
+  return round.teams.find((team) => team.playerIds.includes(playerId))?.name ?? null;
 }
 
 function revealOf(room: Room, round: NonNullable<Room["round"]>): RoomView["reveal"] {
@@ -577,11 +729,25 @@ function revealOf(room: Room, round: NonNullable<Room["round"]>): RoomView["reve
     };
   }
 
+  if (round.game === "hat") {
+    const ranking = round.teams
+      .map((team) => ({ name: team.name, points: round.scores[team.id] ?? 0 }))
+      .sort((a, b) => b.points - a.points || a.name.localeCompare(b.name, "bg"));
+    const top = ranking[0]?.points ?? 0;
+    const leaders = ranking.filter((row) => row.points === top);
+    return {
+      type: "hat",
+      headline: leaders.length === 1 ? `${leaders[0]?.name ?? "Отборът"} печели` : "Равенство",
+      detail: "Сбор от трите кръга.",
+      ranking,
+    };
+  }
+
   if (round.game === "werewolf") {
     return {
       type: "werewolf",
       winner: round.winner ?? "village",
-      headline: round.winner === "wolves" ? "Върколаците" : "Селото",
+      headline: round.winner === "wolves" ? "Върколаците превзеха селото!" : "Селото е спасено!",
       detail: round.note,
     };
   }

@@ -1,4 +1,7 @@
+"use client";
+
 import { AVATAR_IDS, isAvatarId, PHOTO_LIMIT, type AvatarId } from "@/lib/avatars";
+import { useEffect, useRef, useState } from "react";
 
 const DELAY: Record<AvatarId, string> = {
   sun: "0s",
@@ -247,37 +250,109 @@ export function presetIds(): readonly AvatarId[] {
   return AVATAR_IDS;
 }
 
-export function shrinkPhoto(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const image = new Image();
-    image.onload = () => {
-      const size = 128;
-      const canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        URL.revokeObjectURL(url);
-        reject(new Error("Снимката не стана."));
-        return;
-      }
-      const scale = Math.max(size / image.width, size / image.height);
-      const width = image.width * scale;
-      const height = image.height * scale;
-      ctx.drawImage(image, (size - width) / 2, (size - height) / 2, width, height);
-      URL.revokeObjectURL(url);
-      const data = canvas.toDataURL("image/jpeg", 0.7);
-      if (data.length > PHOTO_LIMIT) {
-        reject(new Error("Снимката е твърде голяма."));
-        return;
-      }
-      resolve(data);
+export function SelfieCapture({
+  onShot,
+  onCancel,
+}: {
+  onShot: (photo: string) => void;
+  onCancel: () => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !navigator.mediaDevices?.getUserMedia) {
+      setError("Този телефон няма камера, която да отворим.");
+      return;
+    }
+    let stream: MediaStream | null = null;
+    let gone = false;
+    void navigator.mediaDevices
+      .getUserMedia({ audio: false, video: { facingMode: "user" } })
+      .then((next) => {
+        if (gone) {
+          stopTracks(next);
+          return;
+        }
+        stream = next;
+        video.srcObject = next;
+        return video.play();
+      })
+      .then(() => {
+        if (!gone) setReady(true);
+      })
+      .catch(() => {
+        if (!gone) setError("Камерата не се отвори. Разреши я от телефона и опитай пак.");
+      });
+    return () => {
+      gone = true;
+      if (stream) stopTracks(stream);
+      video.srcObject = null;
     };
-    image.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("Снимката не стана."));
-    };
-    image.src = url;
-  });
+  }, []);
+
+  return (
+    <div className="mt-4">
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        muted
+        aria-label="Предна камера"
+        className="aspect-square w-full rounded-[2rem] bg-foam object-cover [transform:scaleX(-1)]"
+      />
+      {error ? <p className="mt-3 text-coral">{error}</p> : null}
+      <div className="mt-4 flex gap-3">
+        <button
+          type="button"
+          disabled={!ready}
+          onClick={() => {
+            const video = videoRef.current;
+            if (!video) return;
+            try {
+              onShot(framePhoto(video));
+            } catch (caught) {
+              setError(caught instanceof Error ? caught.message : "Снимката не стана.");
+            }
+          }}
+          className="rounded-full bg-coral px-6 py-3.5 text-lg font-semibold text-ink disabled:opacity-40"
+        >
+          Снимай
+        </button>
+        <button type="button" onClick={onCancel} className="px-4 text-sm font-semibold text-muted">
+          Отказ
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function framePhoto(video: HTMLVideoElement): string {
+  if (!video.videoWidth) throw new Error("Камерата още не е готова.");
+  const size = 240;
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Снимката не стана.");
+  const side = Math.min(video.videoWidth, video.videoHeight);
+  const sx = (video.videoWidth - side) / 2;
+  const sy = (video.videoHeight - side) / 2;
+  ctx.translate(size, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(video, sx, sy, side, side, 0, 0, size, size);
+  let quality = 0.72;
+  let data = canvas.toDataURL("image/jpeg", quality);
+  while (data.length > PHOTO_LIMIT && quality > 0.35) {
+    quality -= 0.08;
+    data = canvas.toDataURL("image/jpeg", quality);
+  }
+  if (data.length > PHOTO_LIMIT) throw new Error("Снимката е твърде голяма.");
+  return data;
+}
+
+function stopTracks(stream: MediaStream) {
+  for (const track of stream.getTracks()) track.stop();
 }

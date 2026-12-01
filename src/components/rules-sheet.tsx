@@ -33,7 +33,7 @@ export function RulesSheet({ game, onClose }: { game: GameId; onClose: () => voi
           {steps.map((step) => (
             <li key={step.title}>
               <p className="font-display text-lg">{step.title}</p>
-              <p className="mt-1 leading-relaxed text-ink/75">{step.body}</p>
+              <p className="mt-1 leading-relaxed whitespace-pre-line text-ink/75">{step.body}</p>
             </li>
           ))}
         </ol>

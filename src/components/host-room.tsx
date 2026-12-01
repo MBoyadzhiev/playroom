@@ -4,6 +4,7 @@ import { CueBar } from "@/components/cue-bar";
 import { GameGroups } from "@/components/game-groups";
 import { useJoinOrigin } from "@/components/join-origin";
 import { ImpostorCount } from "@/components/impostor-phone";
+import { HatStage } from "@/components/hat-table";
 import { HostParty } from "@/components/play-stages";
 import { QrCode } from "@/components/qr-code";
 import { useRoomAir } from "@/components/room-air";
@@ -195,7 +196,7 @@ export function HostRoom({ code }: { code: string }) {
         ) : null}
         {view.controls.start ? (
           <BigButton disabled={pending} onClick={() => void run({ type: "start" })}>
-            Започни
+            {view.game === "werewolf" ? "Започни играта" : "Започни"}
           </BigButton>
         ) : null}
         {view.controls.talk ? (
@@ -239,6 +240,8 @@ function Stage({ view, onPick }: { view: RoomView; onPick: (game: GameId) => voi
       </div>
     );
   }
+
+  if (view.game === "hat" && view.hat) return <HatStage view={view} />;
 
   if (view.game === "split" || view.game === "five-second" || view.game === "draw" || view.game === "werewolf") {
     return <HostParty view={view} />;

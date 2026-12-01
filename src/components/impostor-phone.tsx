@@ -354,7 +354,7 @@ function Ballot({
                 selected ? "bg-white text-black" : "bg-transparent text-white ring-1 ring-white/40"
               } disabled:opacity-80`}
             >
-              <Avatar value={view.players.find((player) => player.id === option.id)?.avatar ?? null} size={36} />
+              <Avatar value={view.players.find((player) => player.id === option.id)?.avatar ?? null} size={56} />
               {option.name}
             </button>
           );

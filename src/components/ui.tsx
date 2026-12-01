@@ -73,12 +73,12 @@ export function Chip({
   dim?: boolean;
 }) {
   return (
-    <span className={`inline-flex items-center gap-2 rounded-full bg-foam py-1.5 pr-3 pl-1.5 text-sm ${dim ? "opacity-45" : ""}`}>
+    <span className={`inline-flex items-center gap-2.5 rounded-full bg-foam py-1 pr-3.5 pl-1 text-sm ${dim ? "opacity-45" : ""}`}>
       {avatar ? (
-        <Avatar value={avatar} size={28} />
+        <Avatar value={avatar} size={48} />
       ) : (
         <span
-          className="grid size-7 place-items-center rounded-full text-xs font-bold text-ink"
+          className="grid size-12 place-items-center rounded-full text-sm font-bold text-ink"
           style={{ background: color }}
         >
           {name.slice(0, 1).toUpperCase()}

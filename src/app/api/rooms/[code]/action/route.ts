@@ -1,5 +1,7 @@
 import { normalizeCode } from "@/lib/code";
 import { isGameId } from "@/lib/games";
+import type { WolfDeck } from "@/lib/wolf-flow";
+import type { HatMove } from "@/server/hat";
 import { GameError, type Action } from "@/server/engine";
 import { fail } from "@/server/http";
 import { act } from "@/server/store";
@@ -22,6 +24,11 @@ type Body = {
   points?: unknown;
   yes?: unknown;
   count?: unknown;
+  step?: unknown;
+  deck?: unknown;
+  move?: unknown;
+  teamId?: unknown;
+  slipId?: unknown;
 };
 
 export async function POST(request: Request, context: { params: Promise<{ code: string }> }) {
@@ -62,9 +69,16 @@ function parseAction(body: Body): Action {
     case "reveal":
     case "lobby":
       return { type: body.type };
+    case "narrator":
+    case "cross":
     case "vote":
       if (typeof body.targetId !== "string") throw new GameError("Избери човек.");
-      return { type: "vote", targetId: body.targetId };
+      return { type: body.type, targetId: body.targetId };
+    case "script":
+      if (typeof body.step !== "number") throw new GameError("Липсва стъпката.");
+      return { type: "script", step: body.step };
+    case "deal":
+      return { type: "deal", deck: readDeck(body.deck) };
     case "answer":
       if (typeof body.text !== "string") throw new GameError("Напиши отговор.");
       return { type: "answer", text: body.text };
@@ -93,7 +107,43 @@ function parseAction(body: Body): Action {
     case "lynch":
       if (typeof body.yes !== "boolean") throw new GameError("Кажи да или не.");
       return { type: "lynch", yes: body.yes };
+    case "hat":
+      return readHat(body);
     default:
       throw new GameError("Непознато действие.");
   }
+}
+
+function readHat(body: Body): HatMove {
+  const allowed = ["team", "name", "size", "ready", "word", "drop", "draw", "got", "skip", "burn", "time"] as const;
+  if (typeof body.move !== "string" || !allowed.includes(body.move as (typeof allowed)[number])) {
+    throw new GameError("Непознато действие.");
+  }
+  return {
+    type: "hat",
+    move: body.move as HatMove["move"],
+    teamId: typeof body.teamId === "string" ? body.teamId : undefined,
+    text: typeof body.text === "string" ? body.text : undefined,
+    count: typeof body.count === "number" ? body.count : undefined,
+    slipId: typeof body.slipId === "string" ? body.slipId : undefined,
+  };
+}
+
+function readDeck(value: unknown): WolfDeck {
+  if (!value || typeof value !== "object") throw new GameError("Липсва разпределението.");
+  const source = value as Record<string, unknown>;
+  const count = (key: keyof WolfDeck) => {
+    const next = source[key];
+    if (typeof next !== "number" || !Number.isInteger(next)) throw new GameError("Броят на ролите е неясен.");
+    return next;
+  };
+  return {
+    werewolf: count("werewolf"),
+    alpha: count("alpha"),
+    seer: count("seer"),
+    doctor: count("doctor"),
+    witch: count("witch"),
+    drunk: count("drunk"),
+    villager: count("villager"),
+  };
 }

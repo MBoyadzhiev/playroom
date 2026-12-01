@@ -1,3 +1,4 @@
+import { deckError, recommendedDeck, scriptFor, type WolfDeck } from "@/lib/wolf-flow";
 import { cardsForRole } from "@/lib/wolf-cards";
 import { drawWords, fiveCategories, splitCards, wrongGuesses, type SplitCard } from "@/server/content";
 import {
@@ -8,7 +9,7 @@ import {
 } from "@/server/engine";
 
 export type Side = "left" | "right";
-export type WolfRole = "werewolf" | "seer" | "doctor" | "villager";
+export type WolfRole = "werewolf" | "alpha" | "seer" | "doctor" | "witch" | "drunk" | "villager";
 export type Point = { x: number; y: number };
 
 export type SplitRound = {
@@ -52,7 +53,10 @@ export type DrawRound = {
 
 export type WerewolfRound = {
   game: "werewolf";
-  phase: "asleep" | "wolves" | "doctor" | "seer" | "dawn" | "intro" | "discuss" | "defense" | "verdict" | "reveal";
+  phase: "narrator" | "roster" | "script" | "asleep" | "wolves" | "doctor" | "seer" | "dawn" | "intro" | "discuss" | "defense" | "verdict" | "reveal";
+  moderatorId: string | null;
+  deck: WolfDeck | null;
+  scriptStep: number;
   playerIds: string[];
   alive: string[];
   roles: Record<string, WolfRole>;
@@ -142,7 +146,7 @@ export function beginParty(room: Room, rng: () => number) {
     return;
   }
   if (room.game === "werewolf") {
-    room.round = dealWolves(playerIds, rng);
+    room.round = openWerewolf(playerIds);
     return;
   }
   throw new GameError("Няма такава игра.");
@@ -151,6 +155,9 @@ export function beginParty(room: Room, rng: () => number) {
 export function partyVote(room: Room, actor: Actor, targetId: string): Room | null {
   const round = room.round;
   if (!round || round.game !== "werewolf") return null;
+  if (round.phase === "narrator" || round.phase === "roster" || round.phase === "script") {
+    throw new GameError("Сега разказвачът води играта.");
+  }
   if (actor.kind !== "player") throw new GameError("Това се избира от телефона.");
   if (!round.alive.includes(actor.id)) throw new GameError("Вече си извън селото.");
   if (!round.alive.includes(targetId)) throw new GameError("Избери жив човек.");
@@ -174,7 +181,7 @@ export function partyVote(room: Room, actor: Actor, targetId: string): Room | nu
   }
   if (round.phase === "seer") {
     if (round.roles[actor.id] !== "seer") throw new GameError("Сега спят очите ти.");
-    const wolf = round.roles[targetId] === "werewolf";
+    const wolf = round.roles[targetId] === "werewolf" || round.roles[targetId] === "alpha";
     if (round.seerAsk) round.seerLog.pop();
     round.seerAsk = targetId;
     round.seerLog.push({ targetId, wolf });
@@ -325,6 +332,7 @@ export function partyPrompt(round: Room["round"]): string | null {
 
 function advanceWolf(room: Room): Room | null {
   const round = wolf(room);
+  if (round.phase === "narrator" || round.phase === "roster" || round.phase === "script") return null;
   if (round.phase === "asleep") {
     round.phase = "wolves";
     return room;
@@ -373,23 +381,17 @@ function advanceWolf(room: Room): Room | null {
   return null;
 }
 
-function dealWolves(playerIds: string[], rng: () => number): WerewolfRound {
-  const order = shuffle(playerIds, rng);
-  const wolfTotal = wolfCount(order.length);
-  const roles: Record<string, WolfRole> = {};
-  order.forEach((id, index) => {
-    if (index < wolfTotal) roles[id] = "werewolf";
-    else if (index === wolfTotal) roles[id] = "seer";
-    else if (index === wolfTotal + 1) roles[id] = "doctor";
-    else roles[id] = "villager";
-  });
+function openWerewolf(playerIds: string[]): WerewolfRound {
   return {
     game: "werewolf",
-    phase: "asleep",
-    playerIds,
+    phase: "narrator",
+    moderatorId: null,
+    deck: null,
+    scriptStep: 0,
+    playerIds: [...playerIds],
     alive: [...playerIds],
-    roles,
-    cards: dealCharacterCards(roles, rng),
+    roles: {},
+    cards: {},
     wolfPick: {},
     killId: null,
     saveId: null,
@@ -404,37 +406,102 @@ function dealWolves(playerIds: string[], rng: () => number): WerewolfRound {
     savedTonight: false,
     firstDay: true,
     winner: null,
-    note: "Затворете очи. Нощта започва.",
+    note: "Кой ще бъде разказвач?",
     paid: false,
   };
 }
 
-function dealCharacterCards(roles: Record<string, WolfRole>, rng: () => number): Record<string, string> {
-  const decks: Record<WolfRole, string[]> = {
-    werewolf: shuffle(cardsForRole("werewolf").map((card) => card.id), rng),
-    seer: shuffle(cardsForRole("seer").map((card) => card.id), rng),
-    doctor: shuffle(cardsForRole("doctor").map((card) => card.id), rng),
-    villager: shuffle(cardsForRole("villager").map((card) => card.id), rng),
+export function chooseNarrator(room: Room, actor: Actor, targetId: string): Room {
+  if (actor.kind !== "host") throw new GameError("Разказвачът се избира от домакина.");
+  const round = wolf(room);
+  if (round.phase !== "narrator") throw new GameError("Разказвачът вече е избран.");
+  if (!round.playerIds.includes(targetId)) throw new GameError("Избери човек от стаята.");
+  round.moderatorId = targetId;
+  round.playerIds = round.playerIds.filter((id) => id !== targetId);
+  round.alive = [...round.playerIds];
+  round.deck = recommendedDeck(round.playerIds.length);
+  round.phase = "roster";
+  round.note = "Разпределете ролите.";
+  return room;
+}
+
+export function dealVillage(room: Room, actor: Actor, deck: WolfDeck, rng: () => number): Room {
+  const round = wolf(room);
+  assertModerator(round, actor);
+  if (round.phase !== "roster") throw new GameError("Ролите вече са раздадени.");
+  const problem = deckError(deck, round.playerIds.length);
+  if (problem) throw new GameError(problem);
+  const bag: WolfRole[] = [];
+  const push = (role: WolfRole, count: number) => {
+    for (let index = 0; index < count; index += 1) bag.push(role);
   };
-  const cursor: Record<WolfRole, number> = { werewolf: 0, seer: 0, doctor: 0, villager: 0 };
+  push("werewolf", deck.werewolf);
+  push("alpha", deck.alpha);
+  push("seer", deck.seer);
+  push("doctor", deck.doctor);
+  push("witch", deck.witch);
+  push("drunk", deck.drunk);
+  push("villager", deck.villager);
+  const order = shuffle(round.playerIds, rng);
+  const roles: Record<string, WolfRole> = {};
+  order.forEach((id, index) => {
+    const role = bag[index];
+    if (!role) throw new GameError("Ролите не стигат за играчите.");
+    roles[id] = role;
+  });
+  round.roles = roles;
+  round.cards = dealCharacterCards(roles, rng);
+  round.deck = deck;
+  round.alive = [...round.playerIds];
+  round.phase = "script";
+  round.scriptStep = 0;
+  round.note = scriptFor(deck)[0]?.say ?? "Нощта започва.";
+  return room;
+}
+
+export function moveScript(room: Room, actor: Actor, step: number): Room {
+  const round = wolf(room);
+  assertModerator(round, actor);
+  if (round.phase !== "script") throw new GameError("Още няма раздадени роли.");
+  const steps = scriptFor(round.deck);
+  const next = ((step % steps.length) + steps.length) % steps.length;
+  round.scriptStep = next;
+  round.note = steps[next]?.say ?? round.note;
+  return room;
+}
+
+export function crossPlayer(room: Room, actor: Actor, targetId: string): Room {
+  const round = wolf(room);
+  assertModerator(round, actor);
+  if (round.phase !== "script" && round.phase !== "reveal") throw new GameError("Първо раздай ролите.");
+  if (round.winner) throw new GameError("Играта вече свърши.");
+  if (!round.playerIds.includes(targetId)) throw new GameError("Този човек не играе.");
+  if (!round.alive.includes(targetId)) throw new GameError("Вече е извън селото.");
+  round.alive = round.alive.filter((id) => id !== targetId);
+  return finishIfOver(room);
+}
+
+function assertModerator(round: WerewolfRound, actor: Actor) {
+  if (actor.kind !== "player" || actor.id !== round.moderatorId) throw new GameError("Само разказвачът води играта.");
+}
+
+function dealCharacterCards(roles: Record<string, WolfRole>, rng: () => number): Record<string, string> {
+  const kinds: WolfRole[] = ["werewolf", "alpha", "seer", "doctor", "witch", "drunk", "villager"];
+  const decks = Object.fromEntries(kinds.map((role) => [role, shuffle(cardsForRole(role).map((card) => card.id), rng)])) as Record<WolfRole, string[]>;
+  const cursor: Record<WolfRole, number> = { werewolf: 0, alpha: 0, seer: 0, doctor: 0, witch: 0, drunk: 0, villager: 0 };
   const cards: Record<string, string> = {};
   for (const [id, role] of Object.entries(roles)) {
-    const cardId = decks[role][cursor[role]];
-    if (!cardId) throw new GameError("Няма достатъчно различни карти.");
+    const pile = decks[role];
+    const cardId = pile[cursor[role] % pile.length];
+    if (!cardId) throw new GameError("Няма карта за тази роля.");
     cards[id] = cardId;
     cursor[role] += 1;
   }
   return cards;
 }
 
-function wolfCount(total: number): number {
-  let wolves = 2;
-  if (total > 15) wolves += Math.floor((total - 15) / 4);
-  return Math.min(wolves, Math.max(1, total - 3));
-}
-
 function livingWolves(round: WerewolfRound): string[] {
-  return round.alive.filter((id) => round.roles[id] === "werewolf");
+  return round.alive.filter((id) => round.roles[id] === "werewolf" || round.roles[id] === "alpha");
 }
 
 function agreedKill(round: WerewolfRound): string | null {
@@ -522,14 +589,14 @@ function startNight(room: Room): Room {
 function finishIfOver(room: Room): Room {
   const round = wolf(room);
   const wolves = livingWolves(round);
-  const others = round.alive.filter((id) => round.roles[id] !== "werewolf");
+  const others = round.alive.filter((id) => round.roles[id] !== "werewolf" && round.roles[id] !== "alpha");
   if (wolves.length === 0) round.winner = "village";
   else if (wolves.length >= others.length) round.winner = "wolves";
   if (!round.winner) return room;
   round.phase = "reveal";
   if (!round.paid) {
     for (const id of round.playerIds) {
-      const wolfSide = round.roles[id] === "werewolf";
+      const wolfSide = round.roles[id] === "werewolf" || round.roles[id] === "alpha";
       const won = (round.winner === "wolves" && wolfSide) || (round.winner === "village" && !wolfSide);
       if (won) room.scores[id] = (room.scores[id] ?? 0) + 2;
     }

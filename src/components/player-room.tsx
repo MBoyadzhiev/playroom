@@ -1,9 +1,11 @@
 "use client";
 
-import { Avatar, presetIds, shrinkPhoto } from "@/components/avatar";
+import { Avatar, SelfieCapture, presetIds } from "@/components/avatar";
 import { AVATAR_NAMES } from "@/lib/avatars";
 import { CueBar } from "@/components/cue-bar";
 import { ImpostorCount, ImpostorPhone } from "@/components/impostor-phone";
+import { HatTable } from "@/components/hat-table";
+import { WerewolfTable } from "@/components/werewolf-table";
 import { GameGroups } from "@/components/game-groups";
 import { useJoinOrigin } from "@/components/join-origin";
 import { PhoneParty, PhoneResult } from "@/components/play-stages";
@@ -24,6 +26,7 @@ export function PlayerRoom({ code }: { code: string }) {
   const [face, setFace] = useState<string>(presetIds()[0] ?? "sun");
   const [pending, setPending] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
+  const [camera, setCamera] = useState(false);
   const live = useLiveRoom(code, token ?? null);
   const preview = usePeek(code, token === null);
   useRoomAir(live.view?.game ?? preview.peek?.game ?? null);
@@ -75,9 +78,9 @@ export function PlayerRoom({ code }: { code: string }) {
   if (token === undefined) return <Splash />;
   if (!token) {
     return (
-      <div className="mx-auto flex min-h-dvh max-w-md flex-col px-5 py-5">
+      <div className="mx-auto flex min-h-dvh max-w-md flex-col overflow-y-auto px-5 py-5">
         <HomeLink className="self-start" />
-        <div className="flex flex-1 flex-col justify-center">
+        <div className="my-auto flex flex-col py-6">
         <p className="font-display text-sm tracking-[0.22em]">PLAYROOM · {spacedCode(code)}</p>
         <h1 className="font-display mt-6 text-5xl">Как да ти казваме?</h1>
         <p className="mt-3 text-muted">
@@ -93,48 +96,43 @@ export function PlayerRoom({ code }: { code: string }) {
           </p>
         ) : null}
         <p className="mt-8 text-xs font-semibold tracking-[0.14em] text-muted">ЛИЦЕ</p>
-        <div className="mt-3 grid grid-cols-6 gap-2">
-          {presetIds().map((id) => (
-            <button
-              key={id}
-              type="button"
-              aria-label={AVATAR_NAMES[id]}
-              onClick={() => setFace(id)}
-              className={`grid place-items-center rounded-full p-0.5 ${face === id ? "ring-2 ring-cream" : ""}`}
-            >
-              <Avatar value={id} size={44} />
+        {face.startsWith("data:image/") ? (
+          <div className="mt-4 flex items-center gap-4">
+            <Avatar value={face} size={160} />
+            <button type="button" className="text-sm font-semibold text-muted" onClick={() => setFace(presetIds()[0] ?? "sun")}>
+              Махни снимката
             </button>
-          ))}
-        </div>
-        <div className="mt-3 flex items-center gap-3">
-          <label className="cursor-pointer text-sm font-semibold text-gold">
-            Снимай се
-            <input
-              type="file"
-              accept="image/*"
-              capture="user"
-              className="sr-only"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                event.target.value = "";
-                if (!file) return;
-                void shrinkPhoto(file)
-                  .then((photo) => setFace(photo))
-                  .catch((error: unknown) => {
-                    setBanner(error instanceof Error ? error.message : "Снимката не стана.");
-                  });
-              }}
-            />
-          </label>
-          {face.startsWith("data:image/") ? (
-            <>
-              <Avatar value={face} size={44} />
-              <button type="button" className="text-sm font-semibold text-muted" onClick={() => setFace(presetIds()[0] ?? "sun")}>
-                Махни снимката
-              </button>
-            </>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
+        {camera ? (
+          <SelfieCapture
+            onShot={(photo) => {
+              setFace(photo);
+              setCamera(false);
+              setBanner(null);
+            }}
+            onCancel={() => setCamera(false)}
+          />
+        ) : (
+          <>
+            <div className="mt-3 grid grid-cols-4 gap-3">
+              {presetIds().map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-label={AVATAR_NAMES[id]}
+                  onClick={() => setFace(id)}
+                  className={`grid place-items-center rounded-full p-1 ${face === id ? "ring-2 ring-cream" : ""}`}
+                >
+                  <Avatar value={id} size={72} />
+                </button>
+              ))}
+            </div>
+            <button type="button" className="mt-4 self-start text-sm font-semibold text-gold" onClick={() => setCamera(true)}>
+              Снимай се
+            </button>
+          </>
+        )}
         <input
           value={name}
           onChange={(event) => setName(event.target.value)}
@@ -231,6 +229,32 @@ function Phone({
   const origin = useJoinOrigin();
   const lobby = view.phase === "lobby";
   const joinUrl = origin ? `${origin}/p/${code}` : "";
+  if (view.game === "hat" && !lobby) {
+    return (
+      <HatTable
+        view={view}
+        banner={banner}
+        pending={pending}
+        guiding={guiding && table}
+        onAct={onAct}
+        onGuide={onGuide}
+        onLeave={onLeave}
+      />
+    );
+  }
+  if (view.game === "werewolf" && !lobby) {
+    return (
+      <WerewolfTable
+        view={view}
+        banner={banner}
+        pending={pending}
+        guiding={guiding && table}
+        onAct={onAct}
+        onGuide={onGuide}
+        onLeave={onLeave}
+      />
+    );
+  }
   if (view.game === "impostor" && !lobby) {
     return (
       <ImpostorPhone
@@ -315,7 +339,7 @@ function Phone({
             ) : null}
             {view.controls.start ? (
               <BigButton disabled={pending} onClick={() => void onGuide({ type: "start" })}>
-                Започни
+                {view.game === "werewolf" ? "Започни играта" : "Започни"}
               </BigButton>
             ) : null}
             {view.controls.next ? (
@@ -342,7 +366,7 @@ function PlayerRoster({ view }: { view: RoomView }) {
       <ul className="mt-2 flex flex-wrap gap-2">
         {view.players.map((player) => (
           <li key={player.id} className="inline-flex items-center gap-2 rounded-full bg-foam py-1 pr-3 pl-1 text-sm">
-            <Avatar value={player.avatar} size={28} />
+            <Avatar value={player.avatar} size={48} />
             <span className={!player.active || player.out ? "blur-[1px] opacity-50" : ""}>
               <span className={player.you ? "text-gold" : ""}>{player.name}</span>
             </span>
@@ -549,7 +573,7 @@ function Lobby({
         <ul className="mt-3 grid gap-2">
           {view.players.map((player) => (
             <li key={player.id} className="flex items-center gap-3 rounded-2xl bg-foam px-4 py-3 font-semibold">
-              <Avatar value={player.avatar} size={36} />
+              <Avatar value={player.avatar} size={72} />
               <span>
                 {player.name}
                 {player.you ? " · ти" : ""}
@@ -568,7 +592,11 @@ function Lobby({
               ? view.game === "impostor"
                 ? view.controls.startHint
                 : `${view.controls.startHint} Можеш да поканиш хора или да добавиш ботове.`
-              : "Всички нужни са вътре. „Започни“ пуска рунда на всеки телефон."}
+              : view.game === "werewolf"
+                ? "Всички нужни са вътре. „Започни играта“ пита кой е разказвачът."
+                : view.game === "hat"
+                  ? "Всички нужни са вътре. „Започни“ отваря отборите."
+                  : "Всички нужни са вътре. „Започни“ пуска рунда на всеки телефон."}
           </p>
           {guiding && view.impostorSetup ? (
             <div className="mt-4">
@@ -583,7 +611,7 @@ function Lobby({
           ) : null}
           <div className="mt-4 grid gap-2">
             <BigButton disabled={pending || !view.controls.start} onClick={() => void onGuide({ type: "start" })}>
-              Започни
+              {view.game === "werewolf" ? "Започни играта" : "Започни"}
             </BigButton>
             {view.controls.bots ? (
               <BigButton tone="ghost" disabled={pending} onClick={() => void onGuide({ type: "add-bots" })}>

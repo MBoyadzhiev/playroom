@@ -163,6 +163,27 @@ export const WOLF_CARDS: WolfCard[] = [
     title: "Градинарка",
     line: "Нямаш нощна сила. Денем слушай, обвинявай и гласувай с мнозинството.",
   },
+  {
+    id: "role-witch",
+    role: "witch",
+    name: "Вещица",
+    title: "Вещица",
+    line: "Една лечебна и една отровна отвара за цялата игра. Най-много една на нощ.",
+  },
+  {
+    id: "role-drunk",
+    role: "drunk",
+    name: "Пияницата",
+    title: "Пияницата",
+    line: "През деня само жестове и звуци. Ако проговориш, излизаш следващата нощ.",
+  },
+  {
+    id: "role-alpha",
+    role: "alpha",
+    name: "Алфа",
+    title: "Алфа върколак",
+    line: "Върколак си. През деня трябва поне веднъж да кажеш „върколак“.",
+  },
 ];
 
 export function wolfCard(id: string | undefined): WolfCard | null {

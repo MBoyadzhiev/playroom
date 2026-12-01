@@ -73,6 +73,16 @@ body.room-draw {
     linear-gradient(180deg, #2a4156, #101820 76%);
 }
 
+body.room-hat {
+  --color-ink: #1a0e0a;
+  --color-foam: #3a2418;
+  background-color: #1a0e0a;
+  background-image:
+    radial-gradient(90% 28% at 50% 108%, rgba(92, 28, 18, 0.95), transparent 70%),
+    radial-gradient(46% 18% at 50% 78%, rgba(240, 180, 41, 0.28), transparent 72%),
+    radial-gradient(70% 42% at 50% 0%, rgba(244, 220, 180, 0.16), transparent 68%);
+}
+
 body.room-werewolf {
   --color-ink: #100814;
   --color-foam: #241428;

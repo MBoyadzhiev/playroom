@@ -20,7 +20,13 @@ export type Phase =
   | "intro"
   | "discuss"
   | "defense"
-  | "verdict";
+  | "verdict"
+  | "narrator"
+  | "roster"
+  | "script"
+  | "teams"
+  | "slips"
+  | "play";
 
 export type PlayerChip = {
   id: string;
@@ -36,7 +42,7 @@ export type PlayerChip = {
 
 export type Stroke = { x: number; y: number }[];
 
-export type WolfRoleName = "werewolf" | "seer" | "doctor" | "villager";
+export type WolfRoleName = "werewolf" | "alpha" | "seer" | "doctor" | "witch" | "drunk" | "villager";
 
 export type WolfBoard = {
   step: string;
@@ -58,6 +64,50 @@ export type WolfBoard = {
   lynch: boolean | null;
   winner: "village" | "wolves" | null;
   roster: { name: string; role: string; alive: boolean; cardId: string; character: string }[] | null;
+  guide: {
+    kind: "narrator" | "roster" | "script" | "card";
+    youModerate: boolean;
+    say: string;
+    hint: string;
+    stepIndex: number;
+    stepTotal: number;
+    active: number;
+    recommendedWolves: number;
+    deck: {
+      werewolf: number;
+      alpha: number;
+      seer: number;
+      doctor: number;
+      witch: number;
+      drunk: number;
+      villager: number;
+    } | null;
+    seats: { id: string; name: string; role: string; cardId: string; alive: boolean; line: string }[] | null;
+  } | null;
+};
+
+export type HatBoard = {
+  phase: "teams" | "slips" | "play" | "reveal";
+  teams: { id: string; name: string; members: { id: string; name: string }[]; score: number; yours: boolean }[];
+  youTeamId: string | null;
+  roundName: string;
+  roundRule: string;
+  roundIndex: number;
+  wordsEach: number;
+  yourWords: { id: string; text: string }[];
+  entered: number;
+  needed: number;
+  hatLeft: number;
+  actorId: string | null;
+  actorName: string | null;
+  actorTeam: string | null;
+  yourTurn: boolean;
+  running: boolean;
+  word: string | null;
+  deadline: number | null;
+  overtime: boolean;
+  winnerName: string | null;
+  rounds: { name: string; scores: number[] }[];
 };
 
 export type Reveal =
@@ -107,6 +157,12 @@ export type Reveal =
       winner: "village" | "wolves";
       headline: string;
       detail: string;
+    }
+  | {
+      type: "hat";
+      headline: string;
+      detail: string;
+      ranking: { name: string; points: number }[];
     };
 
 export type RoomView = {
@@ -145,6 +201,7 @@ export type RoomView = {
     misses: { name: string; text: string }[];
   } | null;
   wolf: WolfBoard | null;
+  hat: HatBoard | null;
   impostorSetup: { count: number; max: number } | null;
   controls: {
     start: boolean;

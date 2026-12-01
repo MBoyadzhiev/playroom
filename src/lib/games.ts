@@ -1,4 +1,4 @@
-export const GAME_IDS = ["most-likely", "impostor", "guess-who", "split", "five-second", "draw", "werewolf"] as const;
+export const GAME_IDS = ["most-likely", "impostor", "guess-who", "split", "five-second", "draw", "werewolf", "hat"] as const;
 
 export type GameId = (typeof GAME_IDS)[number];
 
@@ -64,10 +64,18 @@ export const GAMES: GameInfo[] = [
   },
   {
     id: "werewolf",
-    name: "Върколак",
-    min: 6,
+    name: "Върколаци",
+    min: 7,
     eyebrow: "Село",
     blurb: "Някой в селото не е този, за когото се представя. Докато едни търсят истината, други правят всичко възможно да я скрият. Кому ще повярвате?",
+    place: "table",
+  },
+  {
+    id: "hat",
+    name: "Шапка",
+    min: 4,
+    eyebrow: "Асоциации",
+    blurb: "Напишете думите на телефона и ги пуснете в шапката. После ги обяснявайте три пъти: свободно, с една дума и накрая само с пантомима.",
     place: "table",
   },
 ];

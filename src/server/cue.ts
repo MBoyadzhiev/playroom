@@ -1,5 +1,6 @@
 import type { RoomView } from "@/lib/types";
 import { displayName, type Room } from "@/server/engine";
+import { hatRoundCopy } from "@/server/hat";
 
 type Cue = RoomView["cue"];
 
@@ -17,6 +18,8 @@ export function cueOf(room: Room, youId: string | null, isHost: boolean): Cue {
       you: you ? "Чакаш старта. Името ти вече е в стаята." : null,
     };
   }
+
+  if (round.game === "hat") return hatCue(room, round, you);
 
   if (round.game === "most-likely" && round.phase === "vote") {
     return {
@@ -193,9 +196,70 @@ export function cueOf(room: Room, youId: string | null, isHost: boolean): Cue {
   return wolfCue(room, round, you);
 }
 
+function hatCue(room: Room, round: Extract<NonNullable<Room["round"]>, { game: "hat" }>, you: string | null): Cue {
+  if (round.phase === "teams") {
+    return {
+      kicker: "Отбори",
+      title: "Кой с кого е?",
+      room: "Разделете се на два отбора и им дайте имена. При шестима или повече може да има и трети. После всеки пише думите на своя телефон.",
+      you: you ? "Влез в отбор. Името му може да се смени от някой вътре." : null,
+    };
+  }
+  if (round.phase === "slips") {
+    return {
+      kicker: "Листчета",
+      title: "Пуснете думите в шапката",
+      room: "Всеки пише по пет думи или кратки фрази. Никой не ги вижда, докато не бъдат издърпани.",
+      you: you ? "Напиши своите пет и ги пусни. Можеш да махнеш листче, докато шапката не се разбърка." : null,
+    };
+  }
+  if (round.phase === "play") {
+    const copy = hatRoundCopy(round);
+    const actorId = round.actorId ?? round.order[round.cursor];
+    const name = actorId ? displayName(room, actorId) : "Някой";
+    return {
+      kicker: copy.name,
+      title: round.actorId ? `${name} обяснява` : `Ред е на ${name}`,
+      room: "Думата е само на телефона на обясняващия. Отборът познава на глас. Пас връща листчето в шапката.",
+      you: you && you === round.order[round.cursor] ? copy.rule : you ? "Слушай. Не надничай в чуждия телефон." : null,
+    };
+  }
+  const winner = round.winnerId ? round.teams.find((team) => team.id === round.winnerId)?.name : null;
+  return {
+    kicker: "Край",
+    title: winner ? `${winner} печели` : "Равенство",
+    room: "Броят се познатите думи от трите кръга. При равенство има по един пантомимен ход от 30 секунди.",
+    you: you ? "Може да започнете нова шапка от същата стая." : null,
+  };
+}
+
 function wolfCue(room: Room, round: Extract<NonNullable<Room["round"]>, { game: "werewolf" }>, you: string | null): Cue {
   const role = you ? round.roles[you] : undefined;
   const alive = you ? round.alive.includes(you) : false;
+  if (round.phase === "narrator") {
+    return {
+      kicker: "Разказвач",
+      title: "Кой ще бъде разказвач?",
+      room: "Един човек води играта и не получава роля. Домакинът го избира.",
+      you: you ? "Изчакай да бъде избран разказвач." : null,
+    };
+  }
+  if (round.phase === "roster") {
+    return {
+      kicker: "Роли",
+      title: you === round.moderatorId ? "Разпределете ролите" : "Разказвачът избира ролите",
+      room: "Основната игра е двама върколаци, един ясновидец, един доктор и селяни.",
+      you: you === round.moderatorId ? "Броят на ролите трябва да съвпада с играчите." : you ? "Ролята ти още не е раздадена." : null,
+    };
+  }
+  if (round.phase === "script") {
+    return {
+      kicker: "Село",
+      title: you === round.moderatorId ? "Води нощта и деня" : "Слушай разказвача",
+      room: "Телефонът на разказвача казва какво да се произнесе. Останалите пазят картата си скрита.",
+      you: you === round.moderatorId ? round.note : you ? "Не показвай ролята си." : null,
+    };
+  }
   if (round.phase === "asleep") {
     return {
       kicker: "Нощ",

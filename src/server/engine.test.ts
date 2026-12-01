@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { wolfCard } from "@/lib/wolf-cards";
 import { apply, createRoom, type Player, type Room } from "@/server/engine";
 import { project } from "@/server/view";
 
@@ -193,90 +192,47 @@ assert.equal(split.room.scores[split.players[2].id] ?? 0, 0);
 const splitView = project(split.room, "host-token");
 assert.equal(splitView.reveal?.type, "split");
 
-const pack = seats("WOLF", "werewolf", ["Ана", "Борис", "Вера", "Гошо", "Мира", "Тео"]);
-assert.equal(pack.room.round?.game, "werewolf");
-if (pack.room.round?.game === "werewolf") {
-  const dealt = Object.values(pack.room.round.roles);
-  assert.equal(dealt.filter((role) => role === "werewolf").length, 2);
-  assert.equal(dealt.filter((role) => role === "seer").length, 1);
-  assert.equal(dealt.filter((role) => role === "doctor").length, 1);
-}
-if (pack.room.round?.game === "werewolf") {
-  const dealtCards = Object.values(pack.room.round.cards);
-  assert.equal(new Set(dealtCards).size, dealtCards.length);
-  const held = wolfCard(pack.room.round.cards[pack.players[0].id]);
-  assert.ok(held);
-  const owner = project(pack.room, pack.players[0].token);
-  assert.equal(owner.wolf?.yourCard?.id, held.id);
-  assert.equal(owner.wolf?.yourCard?.name, held.name);
-  const hidden = JSON.stringify(project(pack.room, "host-token"));
-  assert.equal(hidden.includes(held.name), false);
-  assert.equal(hidden.includes(held.id), false);
-}
-const hostWolf = project(pack.room, "host-token");
+assert.throws(() => seats("SHORT", "werewolf", ["Ана", "Борис", "Вера", "Гошо", "Мира", "Тео"]), /поне 7/);
+const pack = seats("WOLF", "werewolf", ["Ана", "Борис", "Вера", "Гошо", "Мира", "Тео", "Ива"]);
+assert.equal(pack.room.round?.phase, "narrator");
+const narrator = pack.players[0];
+assert.ok(narrator);
+let village = apply(pack.room, { kind: "host" }, { type: "narrator", targetId: narrator.id }, rng).room;
+assert.equal(village.round?.phase, "roster");
+if (village.round?.game !== "werewolf" || !village.round.deck) throw new Error("expected a deck");
+village = apply(village, { kind: "player", id: narrator.id }, { type: "deal", deck: village.round.deck }, rng).room;
+assert.equal(village.round?.phase, "script");
+if (village.round?.game !== "werewolf") throw new Error("expected werewolf");
+assert.equal(village.round.playerIds.includes(narrator.id), false);
+assert.equal(Object.values(village.round.roles).filter((role) => role === "werewolf").length, 2);
+assert.equal(Object.values(village.round.roles).filter((role) => role === "seer").length, 1);
+assert.equal(Object.values(village.round.roles).filter((role) => role === "doctor").length, 1);
+const villagerId = village.round.playerIds.find((id) => village.round?.game === "werewolf" && village.round.roles[id] === "villager");
+const villager = pack.players.find((player) => player.id === villagerId);
+assert.ok(villager);
+const phone = project(village, villager.token);
+assert.equal(phone.wolf?.yourRole, "villager");
+assert.equal(phone.wolf?.guide?.seats, null);
+const hostWolf = project(village, "host-token");
 assert.equal(hostWolf.wolf?.yourRole, null);
 assert.equal(hostWolf.wolf?.yourCard, null);
-assert.equal(hostWolf.wolf?.roster, null);
-assert.equal(hostWolf.gameName, "Върколак");
-assert.equal(JSON.stringify(hostWolf).includes("Гадател"), false);
-assert.equal(JSON.stringify(hostWolf).includes("Лечител"), false);
+assert.equal(hostWolf.wolf?.guide?.seats, null);
+assert.equal(hostWolf.gameName, "Върколаци");
+assert.equal(JSON.stringify(hostWolf).includes("Ясновидец"), false);
 assert.equal(JSON.stringify(hostWolf).includes("Селянин"), false);
-
-let night = pack.room;
-night = apply(night, { kind: "host" }, { type: "next" }, rng).room;
-assert.equal(night.round?.phase, "wolves");
-if (night.round?.game !== "werewolf") throw new Error("expected werewolf");
-const wolves = night.round.alive.filter((id) => night.round?.game === "werewolf" && night.round.roles[id] === "werewolf");
-const doctorId = night.round.playerIds.find((id) => night.round?.game === "werewolf" && night.round.roles[id] === "doctor");
-const seerId = night.round.playerIds.find((id) => night.round?.game === "werewolf" && night.round.roles[id] === "seer");
-const prey = night.round.alive.find((id) => night.round?.game === "werewolf" && night.round.roles[id] === "villager");
-assert.ok(doctorId && seerId && prey);
-for (const id of wolves) {
-  night = apply(night, { kind: "player", id }, { type: "vote", targetId: prey }, rng).room;
+const moderatorPhone = project(village, narrator.token);
+assert.equal(moderatorPhone.wolf?.guide?.youModerate, true);
+assert.equal(moderatorPhone.wolf?.guide?.seats?.length, 6);
+const wolfIds = village.round.playerIds.filter((id) => village.round?.game === "werewolf" && village.round.roles[id] === "werewolf");
+assert.throws(() => apply(village, { kind: "player", id: villager.id }, { type: "cross", targetId: wolfIds[0] ?? "" }, rng), /разказвачът/);
+for (const id of wolfIds) {
+  village = apply(village, { kind: "player", id: narrator.id }, { type: "cross", targetId: id }, rng).room;
 }
-assert.equal(night.round?.phase, "doctor");
-night = apply(night, { kind: "player", id: doctorId }, { type: "vote", targetId: prey }, rng).room;
-assert.equal(night.round?.phase, "seer");
-const wolfId = wolves[0];
-assert.ok(wolfId);
-night = apply(night, { kind: "player", id: seerId }, { type: "vote", targetId: wolfId }, rng).room;
-const seer = pack.players.find((player) => player.id === seerId);
-const other = pack.players.find((player) => player.id !== seerId);
-assert.ok(seer && other);
-const seerPhone = project(night, seer.token);
-assert.equal(seerPhone.wolf?.yourRole, "seer");
-assert.equal(seerPhone.wolf?.mark?.wolf, true);
-const otherPhone = project(night, other.token);
-assert.equal(otherPhone.wolf?.mark, null);
-assert.equal(project(night, "host-token").wolf?.mark, null);
-assert.equal(otherPhone.wolf?.yourRole === "werewolf" || otherPhone.wolf?.allies.length === 0, true);
-night = apply(night, { kind: "host" }, { type: "next" }, rng).room;
-assert.equal(night.round?.phase, "dawn");
-if (night.round?.game === "werewolf") {
-  assert.equal(night.round.savedTonight, true);
-  assert.equal(night.round.alive.length, 6);
-}
-
-let trial = night;
-for (let step = 0; step < 12 && trial.round?.phase !== "discuss"; step += 1) {
-  trial = apply(trial, { kind: "host" }, { type: "next" }, rng).room;
-}
-assert.equal(trial.round?.phase, "discuss");
-if (trial.round?.game !== "werewolf") throw new Error("expected werewolf");
-const firstWolf = trial.round.alive.find((id) => trial.round?.game === "werewolf" && trial.round.roles[id] === "werewolf");
-const accuser = trial.round.alive.find((id) => id !== firstWolf);
-const supporter = trial.round.alive.find((id) => id !== firstWolf && id !== accuser);
-assert.ok(firstWolf && accuser && supporter);
-trial = apply(trial, { kind: "player", id: accuser }, { type: "accuse", targetId: firstWolf }, rng).room;
-trial = apply(trial, { kind: "player", id: supporter }, { type: "support" }, rng).room;
-assert.equal(trial.round?.phase, "defense");
-trial = apply(trial, { kind: "host" }, { type: "next" }, rng).room;
-assert.equal(trial.round?.phase, "verdict");
-if (trial.round?.game !== "werewolf") throw new Error("expected werewolf");
-for (const id of trial.round.alive) {
-  trial = apply(trial, { kind: "player", id }, { type: "lynch", yes: true }, rng).room;
-}
-assert.equal(trial.round?.phase === "asleep" || trial.round?.phase === "reveal", true);
+assert.equal(village.round?.phase, "reveal");
+if (village.round?.game === "werewolf") assert.equal(village.round.winner, "village");
+const wolfReveal = project(village, villager.token);
+assert.equal(wolfReveal.reveal?.type, "werewolf");
+assert.ok(wolfReveal.wolf?.guide?.seats && wolfReveal.wolf.guide.seats.length > 0);
 
 let table = createRoom("IMP1", "host-token", "impostor");
 const seated = seat(table, "Марто");
@@ -349,5 +305,62 @@ const packed = project(crew, "host-token");
 assert.equal(packed.impostorSetup?.count, 2);
 assert.equal(packed.controls.bots, false);
 assert.equal(JSON.stringify(packed).includes(crew.round.word), false);
+
+assert.throws(() => seats("HATS", "hat", ["Ана", "Борис", "Вера"]), /поне 4/);
+const hatPack = seats("HAT1", "hat", ["Ана", "Борис", "Вера", "Гошо"]);
+assert.equal(hatPack.room.round?.phase, "teams");
+if (hatPack.room.round?.game !== "hat") throw new Error("expected hat");
+const [ana, boris, vera] = hatPack.players;
+assert.ok(ana && boris && vera);
+let hatRoom = apply(hatPack.room, { kind: "player", id: ana.id }, { type: "hat", move: "name", teamId: "a", text: "Червените" }, rng).room;
+hatRoom = apply(hatRoom, { kind: "player", id: vera.id }, { type: "hat", move: "team", teamId: "b" }, rng).room;
+assert.throws(() => apply(hatRoom, { kind: "host" }, { type: "hat", move: "ready" }, rng), /поне двама/);
+hatRoom = apply(hatRoom, { kind: "player", id: vera.id }, { type: "hat", move: "team", teamId: "a" }, rng).room;
+hatRoom = apply(hatRoom, { kind: "host" }, { type: "hat", move: "ready" }, rng).room;
+assert.equal(hatRoom.round?.phase, "slips");
+for (const player of hatPack.players) {
+  for (let index = 0; index < 5; index += 1) {
+    const text = player.id === ana.id && index === 0 ? "Ксенон" : `${player.name}-${index}`;
+    hatRoom = apply(hatRoom, { kind: "player", id: player.id }, { type: "hat", move: "word", text }, rng).room;
+  }
+}
+assert.equal(hatRoom.round?.phase, "play");
+if (hatRoom.round?.game !== "hat") throw new Error("expected hat");
+const listener = project(hatRoom, boris.token);
+assert.equal(JSON.stringify(listener).includes("Ксенон"), false);
+hatRoom = apply(hatRoom, { kind: "player", id: ana.id }, { type: "hat", move: "draw" }, rng).room;
+if (hatRoom.round?.game !== "hat" || !hatRoom.round.heldId) throw new Error("expected a drawn slip");
+const drawn = hatRoom.round;
+const secret = drawn.slips.find((slip) => slip.id === drawn.heldId)?.text;
+assert.ok(secret);
+assert.equal(project(hatRoom, ana.token).hat?.word, secret);
+assert.equal(JSON.stringify(project(hatRoom, boris.token)).includes(secret), false);
+assert.equal(JSON.stringify(project(hatRoom, "host-token")).includes(secret), false);
+const before = hatRoom.round.heldId;
+hatRoom = apply(hatRoom, { kind: "player", id: ana.id }, { type: "hat", move: "skip" }, rng).room;
+if (hatRoom.round?.game !== "hat") throw new Error("expected hat");
+assert.notEqual(hatRoom.round.heldId, before);
+assert.equal(hatRoom.round.hat.includes(before), true);
+hatRoom = apply(hatRoom, { kind: "player", id: ana.id }, { type: "hat", move: "time" }, rng).room;
+if (hatRoom.round?.game !== "hat") throw new Error("expected hat");
+assert.equal(hatRoom.round.actorId, null);
+assert.equal(hatRoom.round.cursor, 1);
+assert.throws(() => apply(hatRoom, { kind: "player", id: ana.id }, { type: "hat", move: "got" }, rng), /обяснява/);
+let guard = 0;
+while (hatRoom.round?.game === "hat" && hatRoom.round.phase === "play" && guard < 200) {
+  guard += 1;
+  const live = hatRoom.round;
+  if (!live.actorId) {
+    const id = live.order[live.cursor];
+    if (!id) break;
+    hatRoom = apply(hatRoom, { kind: "player", id }, { type: "hat", move: "draw" }, rng).room;
+  } else {
+    hatRoom = apply(hatRoom, { kind: "player", id: live.actorId }, { type: "hat", move: "got" }, rng).room;
+  }
+}
+assert.equal(hatRoom.round?.phase, "reveal");
+const hatReveal = project(hatRoom, ana.token);
+assert.equal(hatReveal.reveal?.type, "hat");
+assert.ok(hatReveal.hat && hatReveal.hat.teams.some((team) => team.score > 0));
 
 console.log("engine ok");
