@@ -1,8 +1,7 @@
 "use client";
 
-import { BigButton } from "@/components/ui";
+import { BigButton, HomeLink } from "@/components/ui";
 import { normalizeCode } from "@/lib/code";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -21,10 +20,10 @@ export function JoinForm() {
   }
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5">
-      <Link href="/" className="font-display text-sm tracking-[0.22em]">
-        PLAYROOM
-      </Link>
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col px-5 py-5">
+      <HomeLink className="self-start" />
+      <div className="flex flex-1 flex-col justify-center">
+      <p className="font-display text-sm tracking-[0.22em]">PLAYROOM</p>
       <h1 className="font-display mt-8 text-5xl">Влез в стаята</h1>
       <p className="mt-3 text-muted">Напиши кода от телевизора.</p>
       <input
@@ -50,6 +49,7 @@ export function JoinForm() {
       <BigButton className="mt-6" onClick={submit} disabled={value.trim().length < 4}>
         Напред
       </BigButton>
+      </div>
     </div>
   );
 }

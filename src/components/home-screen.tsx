@@ -37,21 +37,21 @@ export function HomeScreen() {
       <header className="flex items-center justify-between gap-4">
         <p className="font-display text-sm tracking-[0.22em]">PLAYROOM</p>
         <Link href="/join" className="text-sm font-semibold text-muted underline-offset-4 hover:text-cream hover:underline">
-          Имам код
+          Влез в стая с код
         </Link>
       </header>
 
       <main className="flex flex-1 flex-col justify-center py-12">
         <h1 className="font-display max-w-4xl text-4xl leading-[1.08] md:text-6xl">
-          Една компания.
+          Съберете се.
           <br />
-          Един код.
+          Изберете игра.
           <br />
-          Безброй поводи за смях.
+          Останалото е въпрос на характер.
         </h1>
         <p className="mt-6 max-w-2xl text-lg leading-relaxed text-muted">
-          Съберете се около масата, отворете играта и поканете останалите. Всеки играе от телефона си. Без приложения, без
-          регистрации и без излишни приготовления.
+          Няколко приятели, един общ код и игри, които бързо ще покажат кой какъв е. Всичко се случва на телефоните ви –
+          без сваляне на приложения и без досадни регистрации.
         </p>
 
         <div className="mt-10">
@@ -61,20 +61,20 @@ export function HomeScreen() {
       </main>
 
       <section className="border-t border-cream/10 py-8">
-        <h2 className="font-display text-3xl">Как се играе?</h2>
+        <h2 className="font-display text-3xl">Готови сте за игра?</h2>
         <ol className="mt-5 grid gap-4 text-sm text-muted md:grid-cols-3">
           <li>
-            <span className="font-display text-lg text-cream">1. Създайте стая</span>
-            <p className="mt-1">Изберете игра и отворете своята стая.</p>
+            <span className="font-display text-lg text-cream">1. Изберете си игра</span>
+            <p className="mt-1">Разгледайте игрите и изберете с какво да започнете. Създаването на стая отнема само няколко секунди.</p>
           </li>
           <li>
-            <span className="font-display text-lg text-cream">2. Поканете компанията</span>
-            <p className="mt-1">Споделете кода или QR кода. Всеки влиза от телефона си – без регистрация и без приложение.</p>
+            <span className="font-display text-lg text-cream">2. Съберете всички</span>
+            <p className="mt-1">Изпратете кода или QR кода на останалите. Влизат директно от телефоните си – без акаунти и без инсталации.</p>
           </li>
           <li>
-            <span className="font-display text-lg text-cream">3. Започнете да играете</span>
+            <span className="font-display text-lg text-cream">3. Нека започне играта</span>
             <p className="mt-1">
-              Гласувайте, блъфирайте, рисувайте и се забавлявайте. Следващият рунд е само на един клик разстояние.
+              Остава само да видите кой ще блъфира най-добре, кой ще се изложи с рисунките и кой ще има последната дума.
             </p>
           </li>
         </ol>

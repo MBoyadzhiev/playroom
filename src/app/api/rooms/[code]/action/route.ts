@@ -13,6 +13,7 @@ type Body = {
   token?: unknown;
   type?: unknown;
   name?: unknown;
+  avatar?: unknown;
   game?: unknown;
   targetId?: unknown;
   text?: unknown;
@@ -40,7 +41,7 @@ function parseAction(body: Body): Action {
   switch (body.type) {
     case "join":
       if (typeof body.name !== "string") throw new GameError("Напиши име.");
-      return { type: "join", name: body.name };
+      return { type: "join", name: body.name, avatar: typeof body.avatar === "string" ? body.avatar : null };
     case "pick-game":
       if (!isGameId(body.game)) throw new GameError("Няма такава игра.");
       return { type: "pick-game", game: body.game };
@@ -52,6 +53,10 @@ function parseAction(body: Body): Action {
     case "start":
     case "ready":
     case "spoke":
+    case "talk":
+    case "again":
+    case "tovote":
+    case "end":
     case "leave":
     case "next":
     case "reveal":

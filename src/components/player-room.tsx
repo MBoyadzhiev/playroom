@@ -1,13 +1,16 @@
 "use client";
 
+import { Avatar, presetIds, shrinkPhoto } from "@/components/avatar";
+import { AVATAR_NAMES } from "@/lib/avatars";
 import { CueBar } from "@/components/cue-bar";
 import { ImpostorCount, ImpostorPhone } from "@/components/impostor-phone";
 import { GameGroups } from "@/components/game-groups";
 import { useJoinOrigin } from "@/components/join-origin";
 import { PhoneParty, PhoneResult } from "@/components/play-stages";
 import { QrCode } from "@/components/qr-code";
+import { useRoomAir } from "@/components/room-air";
 import { RulesButton } from "@/components/rules-sheet";
-import { BigButton, Notice, Splash } from "@/components/ui";
+import { BigButton, HomeLink, Notice, Splash } from "@/components/ui";
 import { useLiveRoom, usePeek } from "@/components/use-room";
 import { hostKey, playerKey, spacedCode } from "@/lib/code";
 import { gameInfo } from "@/lib/games";
@@ -18,10 +21,12 @@ export function PlayerRoom({ code }: { code: string }) {
   const [token, setToken] = useState<string | null | undefined>(undefined);
   const [guide, setGuide] = useState<string | null>(null);
   const [name, setName] = useState("");
+  const [face, setFace] = useState<string>(presetIds()[0] ?? "sun");
   const [pending, setPending] = useState(false);
   const [banner, setBanner] = useState<string | null>(null);
   const live = useLiveRoom(code, token ?? null);
   const preview = usePeek(code, token === null);
+  useRoomAir(live.view?.game ?? preview.peek?.game ?? null);
 
   useEffect(() => {
     // The player token lives in localStorage, which is empty during SSR.
@@ -42,7 +47,7 @@ export function PlayerRoom({ code }: { code: string }) {
       const response = await fetch(`/api/rooms/${code}/action`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "join", name }),
+        body: JSON.stringify({ type: "join", name, avatar: face }),
       });
       const data = (await response.json()) as { playerToken?: string; error?: string };
       if (!response.ok || !data.playerToken) throw new Error(data.error ?? "Не успяхме да те вкараме.");
@@ -70,9 +75,11 @@ export function PlayerRoom({ code }: { code: string }) {
   if (token === undefined) return <Splash />;
   if (!token) {
     return (
-      <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-5">
+      <div className="mx-auto flex min-h-dvh max-w-md flex-col px-5 py-5">
+        <HomeLink className="self-start" />
+        <div className="flex flex-1 flex-col justify-center">
         <p className="font-display text-sm tracking-[0.22em]">PLAYROOM · {spacedCode(code)}</p>
-        <h1 className="font-display mt-6 text-5xl">Как да те викат?</h1>
+        <h1 className="font-display mt-6 text-5xl">Как да ти казваме?</h1>
         <p className="mt-3 text-muted">
           {preview.peek
             ? preview.peek.playerCount > 0
@@ -80,7 +87,54 @@ export function PlayerRoom({ code }: { code: string }) {
               : preview.peek.gameName
             : (preview.error ?? "Търсим стаята…")}
         </p>
-        {guide ? <p className="mt-2 text-sm text-gold">Ти отвори стаята. След прякора пускаш играта от този телефон.</p> : null}
+        {guide ? (
+          <p className="mt-2 text-sm text-gold">
+            Ти си домакинът! Измисли си прякор и си готов да започнеш. Играта се управлява директно от този телефон.
+          </p>
+        ) : null}
+        <p className="mt-8 text-xs font-semibold tracking-[0.14em] text-muted">ЛИЦЕ</p>
+        <div className="mt-3 grid grid-cols-6 gap-2">
+          {presetIds().map((id) => (
+            <button
+              key={id}
+              type="button"
+              aria-label={AVATAR_NAMES[id]}
+              onClick={() => setFace(id)}
+              className={`grid place-items-center rounded-full p-0.5 ${face === id ? "ring-2 ring-cream" : ""}`}
+            >
+              <Avatar value={id} size={44} />
+            </button>
+          ))}
+        </div>
+        <div className="mt-3 flex items-center gap-3">
+          <label className="cursor-pointer text-sm font-semibold text-gold">
+            Снимай се
+            <input
+              type="file"
+              accept="image/*"
+              capture="user"
+              className="sr-only"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (!file) return;
+                void shrinkPhoto(file)
+                  .then((photo) => setFace(photo))
+                  .catch((error: unknown) => {
+                    setBanner(error instanceof Error ? error.message : "Снимката не стана.");
+                  });
+              }}
+            />
+          </label>
+          {face.startsWith("data:image/") ? (
+            <>
+              <Avatar value={face} size={44} />
+              <button type="button" className="text-sm font-semibold text-muted" onClick={() => setFace(presetIds()[0] ?? "sun")}>
+                Махни снимката
+              </button>
+            </>
+          ) : null}
+        </div>
         <input
           value={name}
           onChange={(event) => setName(event.target.value)}
@@ -98,6 +152,7 @@ export function PlayerRoom({ code }: { code: string }) {
         <BigButton className="mt-6" disabled={pending || name.trim().length < 1} onClick={() => void join()}>
           {pending ? "Влизаш…" : "Влизам"}
         </BigButton>
+        </div>
       </div>
     );
   }
@@ -109,6 +164,9 @@ export function PlayerRoom({ code }: { code: string }) {
         <button type="button" className="mt-6 font-semibold text-coral" onClick={leave}>
           Опитай с друго име
         </button>
+        <div className="mt-4">
+          <HomeLink />
+        </div>
       </Notice>
     ) : (
       <Splash label="Влизаме…" />
@@ -197,9 +255,12 @@ function Phone({
             <RulesButton game={view.game} />
           </div>
         </div>
-        <button type="button" className="text-sm font-semibold text-muted underline-offset-4 hover:underline" onClick={onLeave}>
-          Излез
-        </button>
+        <div className="flex flex-col items-end gap-2">
+          <HomeLink />
+          <button type="button" className="text-sm font-semibold text-muted underline-offset-4 hover:underline" onClick={onLeave}>
+            Излез
+          </button>
+        </div>
       </header>
 
       {lobby ? null : <PlayerRoster view={view} />}
@@ -280,7 +341,8 @@ function PlayerRoster({ view }: { view: RoomView }) {
       </h2>
       <ul className="mt-2 flex flex-wrap gap-2">
         {view.players.map((player) => (
-          <li key={player.id} className="inline-flex items-center gap-2 rounded-full bg-foam px-3 py-1.5 text-sm">
+          <li key={player.id} className="inline-flex items-center gap-2 rounded-full bg-foam py-1 pr-3 pl-1 text-sm">
+            <Avatar value={player.avatar} size={28} />
             <span className={!player.active || player.out ? "blur-[1px] opacity-50" : ""}>
               <span className={player.you ? "text-gold" : ""}>{player.name}</span>
             </span>
@@ -486,10 +548,13 @@ function Lobby({
         </h3>
         <ul className="mt-3 grid gap-2">
           {view.players.map((player) => (
-            <li key={player.id} className="rounded-2xl bg-foam px-4 py-3 font-semibold">
-              {player.name}
-              {player.you ? " · ти" : ""}
-              {player.isBot ? " · бот" : ""}
+            <li key={player.id} className="flex items-center gap-3 rounded-2xl bg-foam px-4 py-3 font-semibold">
+              <Avatar value={player.avatar} size={36} />
+              <span>
+                {player.name}
+                {player.you ? " · ти" : ""}
+                {player.isBot ? " · бот" : ""}
+              </span>
             </li>
           ))}
         </ul>

@@ -31,6 +31,7 @@ export function project(room: Room, token: string, activePlayerIds: ReadonlySet<
   const players = room.players.map((player) => ({
     id: player.id,
     name: player.name,
+    avatar: player.avatar ?? null,
     score: room.scores[player.id] ?? 0,
     isBot: player.isBot,
     ready: isReady(room, player.id),
@@ -458,6 +459,12 @@ function controlsOf(room: Room): RoomView["controls"] {
     pick: !round,
     bots: !round && room.game !== "impostor" && room.players.length < PLAYER_CAP,
     clearBots: !round && room.game !== "impostor" && room.players.some((player) => player.isBot),
+    talk: round?.game === "impostor" && round.phase === "bridge",
+    again: round?.game === "impostor" && round.phase === "discuss",
+    callVote:
+      round?.game === "impostor" &&
+      (round.phase === "roles" || round.phase === "clues" || round.phase === "bridge" || round.phase === "discuss"),
+    end: round?.game === "impostor",
   };
 }
 
@@ -474,8 +481,11 @@ function ruleOf(room: Room): string {
   if (round.game === "impostor" && round.phase === "clues") {
     return "По една дума, без обяснение. Импосторът се преструва.";
   }
+  if (round.game === "impostor" && round.phase === "bridge") {
+    return "Редът свърши. Натиснете „Време за разговор“, когато сте готови.";
+  }
   if (round.game === "impostor" && round.phase === "discuss") {
-    return "Една минута да говорите. Думата остава на телефоните.";
+    return "Говорете без часовник. Спрете разговора, когато решите.";
   }
   if (round.game === "impostor" && round.phase === "vote") return "Кой се издаде? Гласът е таен и се дава веднъж.";
   if (round.game === "impostor") return "Ако го хванете, точка за точния глас. Ако се измъкне — две за него.";

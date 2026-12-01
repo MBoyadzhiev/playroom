@@ -23,6 +23,66 @@ body {
   font-family: var(--font-manrope), sans-serif;
 }
 
+body.room-most-likely {
+  --color-ink: #1c0c0a;
+  --color-foam: #3a1812;
+  background-color: #1c0c0a;
+  background-image:
+    radial-gradient(72% 46% at 50% -8%, rgba(255, 92, 57, 0.5), transparent 62%),
+    radial-gradient(36% 28% at 100% 100%, rgba(240, 180, 41, 0.2), transparent 70%);
+}
+
+body.room-guess-who {
+  --color-ink: #16110c;
+  --color-foam: #2e2416;
+  background-color: #16110c;
+  background-image:
+    radial-gradient(460px 280px at 50% 12%, rgba(240, 180, 41, 0.32), transparent 68%),
+    radial-gradient(520px 360px at 0% 100%, rgba(255, 176, 92, 0.12), transparent 70%);
+}
+
+body.room-split {
+  --color-ink: #10120e;
+  --color-foam: #242018;
+  background-color: #10120e;
+  background-image: linear-gradient(
+    105deg,
+    #6a3e12 0%,
+    #3a2814 38%,
+    #14110e 50%,
+    #10241c 62%,
+    #0e3a2c 100%
+  );
+}
+
+body.room-five-second {
+  --color-ink: #10131f;
+  --color-foam: #1c2236;
+  background-color: #10131f;
+  background-image:
+    radial-gradient(closest-side at 50% 42%, transparent 76%, rgba(240, 180, 41, 0.62) 79%, rgba(240, 180, 41, 0.62) 83%, transparent 88%),
+    radial-gradient(80% 42% at 50% 0%, rgba(110, 140, 220, 0.38), transparent 72%);
+}
+
+body.room-draw {
+  --color-ink: #101820;
+  --color-foam: #1a2834;
+  background-color: #101820;
+  background-image:
+    radial-gradient(380px 520px at 50% 48%, rgba(244, 234, 220, 0.28), rgba(244, 234, 220, 0.06) 62%, transparent 72%),
+    linear-gradient(180deg, #2a4156, #101820 76%);
+}
+
+body.room-werewolf {
+  --color-ink: #100814;
+  --color-foam: #241428;
+  background-color: #100814;
+  background-image:
+    radial-gradient(150px 150px at 78% 88%, rgba(244, 234, 220, 0.72), rgba(244, 234, 220, 0.08) 46%, transparent 70%),
+    radial-gradient(80% 40% at 50% 100%, rgba(120, 24, 48, 0.45), transparent 70%),
+    linear-gradient(180deg, #1c1230, #100814 68%);
+}
+
 button,
 input,
 textarea {
@@ -68,13 +128,69 @@ textarea {
 }
 
 .game-card {
+  position: relative;
   display: flex;
   min-height: 13.5rem;
   flex-direction: column;
+  overflow: hidden;
   border-radius: 1.6rem;
   background: #241812;
   color: #f4eadc;
   padding: 1.15rem 1.15rem 1rem;
+}
+
+.game-motif {
+  position: absolute;
+  top: 0.85rem;
+  right: 0.85rem;
+  width: 4.5rem;
+  height: 3rem;
+  fill: currentColor;
+  stroke: currentColor;
+  opacity: 0.9;
+}
+
+.game-motif .cut {
+  fill: #140e0c;
+  stroke: #140e0c;
+}
+
+.game-motif .alt {
+  opacity: 0.55;
+}
+
+.game-card[data-game="most-likely"] {
+  background: linear-gradient(160deg, rgba(255, 92, 57, 0.35), transparent 42%), #3a1612;
+}
+
+.game-card[data-game="impostor"] {
+  background: radial-gradient(120px 80px at 100% 0%, rgba(244, 234, 220, 0.2), transparent 70%), #1a1714;
+}
+
+.game-card[data-game="guess-who"] {
+  background: linear-gradient(135deg, rgba(240, 180, 41, 0.28), transparent 40%), #2a2118;
+}
+
+.game-card[data-game="split"] {
+  background: linear-gradient(115deg, #6a4a12 0 46%, #12352a 54%);
+}
+
+.game-card[data-game="split"] .game-motif {
+  color: #f0b429;
+}
+
+.game-card[data-game="five-second"] {
+  background: radial-gradient(90px 90px at 100% 0%, rgba(240, 180, 41, 0.35), transparent 70%), #171a28;
+}
+
+.game-card[data-game="draw"] {
+  background: linear-gradient(180deg, rgba(244, 234, 220, 0.08), transparent 40%), #14202c;
+}
+
+.game-card[data-game="werewolf"] {
+  background:
+    radial-gradient(80px 80px at 88% 18%, rgba(244, 234, 220, 0.85), transparent 62%),
+    linear-gradient(180deg, #2a1020, #140c14 70%);
 }
 
 .game-card.is-selected {
@@ -97,6 +213,7 @@ textarea {
 }
 
 .game-kicker {
+  padding-right: 4.5rem;
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -312,13 +429,128 @@ textarea {
   animation: impostor-name 1.7s ease both;
 }
 
+@keyframes avatar-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1.5px);
+  }
+}
+
+@keyframes avatar-blink {
+  0%,
+  38%,
+  46%,
+  100% {
+    transform: scaleY(1);
+  }
+  42% {
+    transform: scaleY(0.08);
+  }
+}
+
+@keyframes avatar-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes avatar-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes avatar-wiggle {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  40% {
+    transform: rotate(-6deg);
+  }
+  70% {
+    transform: rotate(6deg);
+  }
+}
+
+@keyframes avatar-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+.avatar-live {
+  overflow: visible;
+  animation: avatar-bob 2.8s ease-in-out infinite;
+}
+
+.avatar-eyes,
+.avatar-rays,
+.avatar-ears,
+.avatar-mane,
+.avatar-float,
+.avatar-twinkle,
+.avatar-whisker,
+.avatar-cheek {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.avatar-eyes {
+  animation: avatar-blink 4.6s ease-in-out infinite;
+}
+
+.avatar-rays {
+  transform-origin: 32px 32px;
+  animation: avatar-spin 14s linear infinite;
+}
+
+.avatar-ears {
+  transform-origin: 32px 28px;
+  animation: avatar-wiggle 2.4s ease-in-out infinite;
+}
+
+.avatar-mane,
+.avatar-twinkle,
+.avatar-cheek {
+  animation: avatar-pulse 2.6s ease-in-out infinite;
+}
+
+.avatar-float {
+  animation: avatar-float 2.2s ease-in-out infinite;
+}
+
+.avatar-whisker {
+  animation: avatar-wiggle 3s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rise,
   .bar,
   .living-portrait-art,
   .living-portrait .card-painting,
   .living-portrait-light,
-  .impostor-name {
+  .impostor-name,
+  .avatar-live,
+  .avatar-eyes,
+  .avatar-rays,
+  .avatar-ears,
+  .avatar-mane,
+  .avatar-float,
+  .avatar-twinkle,
+  .avatar-whisker,
+  .avatar-cheek {
     animation: none;
   }
 }

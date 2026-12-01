@@ -6,9 +6,10 @@ import { useJoinOrigin } from "@/components/join-origin";
 import { ImpostorCount } from "@/components/impostor-phone";
 import { HostParty } from "@/components/play-stages";
 import { QrCode } from "@/components/qr-code";
+import { useRoomAir } from "@/components/room-air";
 import { RulesButton } from "@/components/rules-sheet";
 import { playReveal, primeAudio } from "@/components/sound";
-import { BigButton, Chip, Notice, Splash } from "@/components/ui";
+import { BigButton, Chip, HomeLink, Notice, Splash } from "@/components/ui";
 import { useLiveRoom } from "@/components/use-room";
 import { hostKey, spacedCode } from "@/lib/code";
 import type { GameId } from "@/lib/games";
@@ -24,6 +25,7 @@ export function HostRoom({ code }: { code: string }) {
   const [pending, setPending] = useState(false);
   const joinOrigin = useJoinOrigin();
   const live = useLiveRoom(code, token ?? null);
+  useRoomAir(live.view?.game ?? null);
   const lastBeat = useRef<string | null>(null);
 
   useEffect(() => {
@@ -82,6 +84,9 @@ export function HostRoom({ code }: { code: string }) {
         <Link href={`/p/${code}`} className="mt-6 inline-block font-semibold text-coral">
           Влез като играч
         </Link>
+        <div className="mt-4">
+          <HomeLink />
+        </div>
       </Notice>
     );
   }
@@ -95,10 +100,13 @@ export function HostRoom({ code }: { code: string }) {
     <div className="mx-auto flex min-h-dvh max-w-6xl flex-col px-5 py-6 md:px-10">
       <header className="flex flex-wrap items-start justify-between gap-5">
         <div>
-          <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.2em] text-muted">
-            <span className={`size-2 rounded-full ${live.connected ? "bg-mint" : "bg-gold"}`} />
-            PLAYROOM
-          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.2em] text-muted">
+              <span className={`size-2 rounded-full ${live.connected ? "bg-mint" : "bg-gold"}`} />
+              PLAYROOM
+            </p>
+            <HomeLink />
+          </div>
           <h1 className="font-display mt-1 text-3xl md:text-4xl">{view.gameName}</h1>
           <div className="mt-2">
             <RulesButton game={view.game} />
@@ -133,6 +141,7 @@ export function HostRoom({ code }: { code: string }) {
             <li key={player.id}>
               <Chip
                 name={player.name}
+                avatar={player.avatar}
                 score={player.score}
                 ready={view.phase !== "lobby" && player.ready}
                 color={tint(player.id)}
@@ -174,7 +183,7 @@ export function HostRoom({ code }: { code: string }) {
             Махни ботовете
           </BigButton>
         ) : null}
-        {view.controls.lobby ? (
+        {view.controls.lobby && !view.controls.end ? (
           <BigButton tone="ghost" disabled={pending} onClick={() => void run({ type: "lobby" })}>
             Към игрите
           </BigButton>
@@ -187,6 +196,26 @@ export function HostRoom({ code }: { code: string }) {
         {view.controls.start ? (
           <BigButton disabled={pending} onClick={() => void run({ type: "start" })}>
             Започни
+          </BigButton>
+        ) : null}
+        {view.controls.talk ? (
+          <BigButton disabled={pending} onClick={() => void run({ type: "talk" })}>
+            Време за разговор
+          </BigButton>
+        ) : null}
+        {view.controls.again ? (
+          <BigButton disabled={pending} onClick={() => void run({ type: "again" })}>
+            Спри разговора и продължи
+          </BigButton>
+        ) : null}
+        {view.controls.callVote ? (
+          <BigButton tone="ghost" disabled={pending} onClick={() => void run({ type: "tovote" })}>
+            Спри играта и гласувай
+          </BigButton>
+        ) : null}
+        {view.controls.end ? (
+          <BigButton tone="ghost" disabled={pending} onClick={() => void run({ type: "end" })}>
+            Край на играта
           </BigButton>
         ) : null}
         {view.controls.next ? (
@@ -284,6 +313,15 @@ function Stage({ view, onPick }: { view: RoomView; onPick: (game: GameId) => voi
           <p className="mt-6 text-2xl text-muted">Кажи една дума на глас.</p>
         )}
         <p className="mt-6 text-muted">{view.rule}</p>
+      </div>
+    );
+  }
+
+  if (view.game === "impostor" && view.phase === "bridge") {
+    return (
+      <div>
+        <h2 className="font-display text-5xl md:text-7xl">Време за разговор</h2>
+        <p className="mt-5 text-2xl text-muted">{view.rule}</p>
       </div>
     );
   }

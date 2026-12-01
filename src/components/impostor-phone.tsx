@@ -1,5 +1,7 @@
 "use client";
 
+import { Avatar } from "@/components/avatar";
+import { HomeLink } from "@/components/ui";
 import type { RoomView } from "@/lib/types";
 import { useEffect, useRef, useState } from "react";
 
@@ -58,18 +60,19 @@ export function ImpostorPhone({
     <div className="min-h-dvh bg-black text-white">
     <div className="relative mx-auto flex min-h-dvh max-w-md flex-col px-6 pb-8 pt-5">
       <div className="relative z-20 flex items-center justify-between">
-        {guiding && view.controls.lobby ? (
-          <button
-            type="button"
-            className="text-sm font-semibold text-white/70"
-            disabled={pending}
-            onClick={() => void onGuide({ type: "lobby" })}
-          >
-            Към игрите
-          </button>
-        ) : (
-          <span />
-        )}
+        <div className="flex items-center gap-3">
+          <HomeLink />
+          {guiding && view.controls.lobby && !view.controls.end ? (
+            <button
+              type="button"
+              className="text-sm font-semibold text-white/70"
+              disabled={pending}
+              onClick={() => void onGuide({ type: "lobby" })}
+            >
+              Към игрите
+            </button>
+          ) : null}
+        </div>
         <button type="button" aria-label="Излез" className="px-1 text-2xl leading-none text-white/70" onClick={onLeave}>
           ×
         </button>
@@ -85,7 +88,8 @@ export function ImpostorPhone({
           <RoleReveal view={view} onAct={onAct} presentWord={presentWord} />
         ) : null}
         {view.phase === "clues" ? <Clues view={view} pending={pending} onAct={onAct} /> : null}
-        {view.phase === "discuss" ? <Discuss view={view} /> : null}
+        {view.phase === "bridge" ? <Bridge pending={pending} onAct={onAct} /> : null}
+        {view.phase === "discuss" ? <Discuss pending={pending} onAct={onAct} /> : null}
         {view.phase === "vote" && view.ballot ? <Ballot view={view} pending={pending} onAct={onAct} /> : null}
         {view.reveal?.type === "impostor" ? (
           <Result view={view} reveal={view.reveal} pending={pending} guiding={guiding} onGuide={onGuide} />
@@ -93,6 +97,7 @@ export function ImpostorPhone({
       </div>
 
       {view.phase !== "roles" && view.phase !== "reveal" && view.secret ? <Recall secret={view.secret} /> : null}
+      <RoundControls view={view} pending={pending} onAct={onAct} />
       {banner ? <p className="mt-4 text-center text-sm text-red-400">{banner}</p> : null}
       {sting ? <ImpostorSting card={sting} /> : null}
     </div>
@@ -244,14 +249,76 @@ function Clues({
   );
 }
 
-function Discuss({ view }: { view: RoomView }) {
-  const left = useSecondsLeft(view.deadline);
+function Bridge({
+  pending,
+  onAct,
+}: {
+  pending: boolean;
+  onAct: (body: Record<string, unknown>) => Promise<void>;
+}) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center text-center">
+      <p className="text-[0.7rem] font-semibold tracking-[0.28em] text-white/60">СЛЕД РЕДОВЕТЕ</p>
+      <h2 className="font-display mt-4 text-5xl leading-none">Всички казаха</h2>
+      <p className="mt-6 max-w-xs text-lg text-white/75">Редът свърши. Говорете, когато сте готови.</p>
+      <WhiteButton className="mt-10" disabled={pending} onClick={() => void onAct({ type: "talk" })}>
+        Време за разговор
+      </WhiteButton>
+    </div>
+  );
+}
+
+function Discuss({
+  pending,
+  onAct,
+}: {
+  pending: boolean;
+  onAct: (body: Record<string, unknown>) => Promise<void>;
+}) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center text-center">
       <p className="text-[0.7rem] font-semibold tracking-[0.28em] text-white/60">РАЗГОВОР</p>
       <h2 className="font-display mt-4 text-5xl leading-none">Говорете</h2>
-      <p className="mt-6 max-w-xs text-lg text-white/75">Питайте и блъфирайте. Никой не казва тайната дума.</p>
-      {left !== null ? <p className="font-display mt-8 text-6xl tabular-nums">{left}</p> : null}
+      <p className="mt-6 max-w-xs text-lg text-white/75">Няма часовник. Питайте и блъфирайте. Никой не казва тайната дума.</p>
+      <WhiteButton className="mt-10" disabled={pending} onClick={() => void onAct({ type: "again" })}>
+        Спри разговора и продължи
+      </WhiteButton>
+    </div>
+  );
+}
+
+function RoundControls({
+  view,
+  pending,
+  onAct,
+}: {
+  view: RoomView;
+  pending: boolean;
+  onAct: (body: Record<string, unknown>) => Promise<void>;
+}) {
+  if (!view.controls.callVote && !view.controls.end) return null;
+  return (
+    <div className="mt-6 grid gap-2">
+      {view.controls.callVote ? (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => void onAct({ type: "tovote" })}
+          className="rounded-none px-4 py-3 text-sm font-semibold text-white ring-1 ring-white/40 disabled:opacity-40"
+        >
+          Спри играта и гласувай
+        </button>
+      ) : null}
+      {view.controls.end ? (
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => void onAct({ type: "end" })}
+          className="rounded-none px-4 py-3 text-sm font-semibold text-white/70 disabled:opacity-40"
+        >
+          Край на играта
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -283,10 +350,11 @@ function Ballot({
               type="button"
               disabled={pending || locked}
               onClick={() => void onAct({ type: "vote", targetId: option.id })}
-              className={`rounded-none px-4 py-4 text-left text-xl font-semibold ${
+              className={`flex items-center gap-3 rounded-none px-4 py-3 text-left text-xl font-semibold ${
                 selected ? "bg-white text-black" : "bg-transparent text-white ring-1 ring-white/40"
               } disabled:opacity-80`}
             >
+              <Avatar value={view.players.find((player) => player.id === option.id)?.avatar ?? null} size={36} />
               {option.name}
             </button>
           );
@@ -479,13 +547,3 @@ function Skull() {
   );
 }
 
-function useSecondsLeft(deadline: number | null) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!deadline) return;
-    const id = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(id);
-  }, [deadline]);
-  if (!deadline) return null;
-  return Math.max(0, Math.ceil((deadline - now) / 1000));
-}

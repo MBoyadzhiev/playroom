@@ -93,8 +93,11 @@ assert.equal(impostor.room.round?.phase, "clues");
 while (impostor.room.round?.game === "impostor" && impostor.room.round.phase === "clues") {
   impostor.room = apply(impostor.room, { kind: "host" }, { type: "next" }, rng).room;
 }
+assert.equal(impostor.room.round?.phase, "bridge");
+impostor.room = apply(impostor.room, { kind: "player", id: civilian.id }, { type: "talk" }, rng).room;
 assert.equal(impostor.room.round?.phase, "discuss");
-impostor.room = apply(impostor.room, { kind: "host" }, { type: "next" }, rng).room;
+if (impostor.room.round?.game === "impostor") assert.equal(impostor.room.round.discussEndsAt, null);
+impostor.room = apply(impostor.room, { kind: "player", id: civilian.id }, { type: "tovote" }, rng).room;
 assert.equal(impostor.room.round?.phase, "vote");
 assert.throws(
   () => apply(impostor.room, { kind: "player", id: civilian.id }, { type: "vote", targetId: civilian.id }, rng),
@@ -128,8 +131,8 @@ escape.room = apply(escape.room, { kind: "host" }, { type: "next" }, rng).room;
 while (escape.room.round?.phase === "clues") {
   escape.room = apply(escape.room, { kind: "host" }, { type: "next" }, rng).room;
 }
-assert.equal(escape.room.round?.phase, "discuss");
-escape.room = apply(escape.room, { kind: "host" }, { type: "next" }, rng).room;
+assert.equal(escape.room.round?.phase, "bridge");
+escape.room = apply(escape.room, { kind: "player", id: decoy.id }, { type: "tovote" }, rng).room;
 for (const player of escape.players) {
   const target = player.id === decoy.id ? mole.id : decoy.id;
   escape.room = apply(escape.room, { kind: "player", id: player.id }, { type: "vote", targetId: target }, rng).room;
@@ -295,8 +298,8 @@ for (let guard = 0; guard < 8 && table.round?.game === "impostor" && table.round
     table = apply(table, { kind: "host" }, { type: "next" }, rng).room;
   }
 }
-assert.equal(table.round?.phase, "discuss");
-table = apply(table, { kind: "host" }, { type: "next" }, rng).room;
+assert.equal(table.round?.phase, "bridge");
+table = apply(table, { kind: "player", id: seated.player.id }, { type: "tovote" }, rng).room;
 assert.equal(table.round?.phase, "vote");
 
 let fled = four("impostor");

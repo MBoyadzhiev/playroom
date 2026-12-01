@@ -1,3 +1,4 @@
+import { AVATAR_IDS, isAvatarId, PHOTO_LIMIT } from "@/lib/avatars";
 import { GAME_IDS, gameInfo, isGameId, type GameId } from "@/lib/games";
 import { guessPrompts, mostLikely, secretWords, vagueClues, type Prompt, type SecretWord } from "@/server/content";
 import {
@@ -37,6 +38,7 @@ export type Player = {
   token: string;
   name: string;
   isBot: boolean;
+  avatar: string | null;
 };
 
 export type MostLikelyRound = {
@@ -51,7 +53,7 @@ export type MostLikelyRound = {
 
 export type ImpostorRound = {
   game: "impostor";
-  phase: "roles" | "clues" | "discuss" | "vote" | "reveal";
+  phase: "roles" | "clues" | "bridge" | "discuss" | "vote" | "reveal";
   wordId: string;
   word: string;
   category: string;
@@ -108,7 +110,7 @@ export type Actor =
   | { kind: "guest" };
 
 export type Action =
-  | { type: "join"; name: string }
+  | { type: "join"; name: string; avatar?: string | null }
   | { type: "pick-game"; game: GameId }
   | { type: "add-bots" }
   | { type: "remove-bots" }
@@ -124,6 +126,10 @@ export type Action =
   | { type: "lynch"; yes: boolean }
   | { type: "ready" }
   | { type: "spoke" }
+  | { type: "talk" }
+  | { type: "again" }
+  | { type: "tovote" }
+  | { type: "end" }
   | { type: "leave" }
   | { type: "next" }
   | { type: "reveal" }
@@ -171,7 +177,7 @@ export function apply(
   const room = structuredClone(input);
   switch (action.type) {
     case "join":
-      return join(room, actor, action.name);
+      return join(room, actor, action.name, action.avatar ?? null);
     case "pick-game":
       return { room: pickGame(room, actor, action.game) };
     case "add-bots":
@@ -202,6 +208,14 @@ export function apply(
       return { room: acknowledge(room, actor, rng) };
     case "spoke":
       return { room: spoke(room, actor, rng) };
+    case "talk":
+      return { room: openTalk(room, actor) };
+    case "again":
+      return { room: playAgain(room, actor, rng) };
+    case "tovote":
+      return { room: callVote(room, actor) };
+    case "end":
+      return { room: endImpostor(room, actor) };
     case "leave":
       return { room: leave(room, actor, rng) };
     case "next":
@@ -283,7 +297,14 @@ function uniqueName(players: Player[], base: string): string {
   throw new GameError("Това име вече е заето.");
 }
 
-function join(room: Room, actor: Actor, rawName: string): ApplyResult {
+function cleanAvatar(raw: string | null): string | null {
+  if (!raw) return null;
+  if (isAvatarId(raw)) return raw;
+  if (raw.startsWith("data:image/jpeg;base64,") && raw.length <= PHOTO_LIMIT) return raw;
+  throw new GameError("Снимката не става. Избери лице или по-малка снимка.");
+}
+
+function join(room: Room, actor: Actor, rawName: string, rawAvatar: string | null): ApplyResult {
   if (actor.kind === "player") return { room };
   if (actor.kind !== "guest") throw new GameError("Вече си в стаята.");
   if (room.players.length >= PLAYER_CAP) throw new GameError("Стаята е пълна. Максимум 16 души.");
@@ -293,6 +314,7 @@ function join(room: Room, actor: Actor, rawName: string): ApplyResult {
     token: randomToken(),
     name,
     isBot: false,
+    avatar: cleanAvatar(rawAvatar),
   };
   room.players.push(player);
   room.scores[player.id] = room.scores[player.id] ?? 0;
@@ -324,6 +346,7 @@ function addBots(room: Room, actor: Actor): Room {
       token: randomToken(),
       name,
       isBot: true,
+      avatar: AVATAR_IDS[room.players.length % AVATAR_IDS.length] ?? "sun",
     };
     room.players.push(player);
     room.scores[player.id] = 0;
@@ -485,7 +508,8 @@ function next(room: Room, actor: Actor, rng: () => number): Room {
 
   if (round.game === "impostor" && round.phase === "roles") return beginClues(room, rng);
   if (round.game === "impostor" && round.phase === "clues") return advanceClue(room, rng);
-  if (round.game === "impostor" && round.phase === "discuss") return openVote(room);
+  if (round.game === "impostor" && round.phase === "bridge") return beginDiscussion(room);
+  if (round.game === "impostor" && round.phase === "discuss") return playAgain(room, actor, rng);
 
   if (round.phase === "reveal") {
     if (round.game === "guess-who" && round.cursor < round.order.length - 1) {
@@ -530,7 +554,47 @@ function forceReveal(room: Room, actor: Actor, rng: () => number): Room {
 }
 
 function toLobby(room: Room, actor: Actor): Room {
+  if (room.game === "impostor" && room.round?.game === "impostor") return endImpostor(room, actor);
   assertHost(actor);
+  room.round = null;
+  return room;
+}
+
+function atTable(room: Room, actor: Actor) {
+  if (actor.kind === "host") return;
+  if (actor.kind !== "player" || !room.players.some((player) => player.id === actor.id)) {
+    throw new GameError("Това се командва от телефон в стаята.");
+  }
+}
+
+function openTalk(room: Room, actor: Actor): Room {
+  atTable(room, actor);
+  const round = room.round;
+  if (!round || round.game !== "impostor" || round.phase !== "bridge") throw new GameError("Сега не е за разговор.");
+  return beginDiscussion(room);
+}
+
+function playAgain(room: Room, actor: Actor, rng: () => number): Room {
+  atTable(room, actor);
+  const round = room.round;
+  if (!round || round.game !== "impostor" || round.phase !== "discuss") throw new GameError("Първо говорете.");
+  if (room.players.length < 3) throw new GameError("Трябват поне 3 души.");
+  return start(room, { kind: "host" }, rng);
+}
+
+function callVote(room: Room, actor: Actor): Room {
+  atTable(room, actor);
+  const round = room.round;
+  if (!round || round.game !== "impostor") throw new GameError("Сега не се гласува.");
+  if (round.phase !== "roles" && round.phase !== "clues" && round.phase !== "bridge" && round.phase !== "discuss") {
+    throw new GameError("Гласуването вече е тръгнало.");
+  }
+  return openVote(room);
+}
+
+function endImpostor(room: Room, actor: Actor): Room {
+  atTable(room, actor);
+  if (room.round?.game !== "impostor") throw new GameError("Няма игра за край.");
   room.round = null;
   return room;
 }
@@ -640,8 +704,6 @@ function spoke(room: Room, actor: Actor, rng: () => number): Room {
   return advanceClue(room, rng);
 }
 
-const DISCUSS_MS = 60_000;
-
 function leave(room: Room, actor: Actor, rng: () => number): Room {
   if (actor.kind !== "player") throw new GameError("Излиза се от телефона.");
   const id = actor.id;
@@ -695,9 +757,18 @@ function advanceClue(room: Room, rng: () => number): Room {
   const round = room.round;
   if (!round || round.game !== "impostor" || round.phase !== "clues") return room;
   const upcoming = round.turn + 1;
-  if (upcoming >= round.playerIds.length) return beginDiscussion(room);
+  if (upcoming >= round.playerIds.length) return beginBridge(room);
   round.turn = upcoming;
   round.clue = clueFor(room, round, upcoming, rng);
+  return room;
+}
+
+function beginBridge(room: Room): Room {
+  const round = room.round;
+  if (!round || round.game !== "impostor") return room;
+  round.phase = "bridge";
+  round.clue = null;
+  round.discussEndsAt = null;
   return room;
 }
 
@@ -706,7 +777,7 @@ function beginDiscussion(room: Room): Room {
   if (!round || round.game !== "impostor") return room;
   round.phase = "discuss";
   round.clue = null;
-  round.discussEndsAt = Date.now() + DISCUSS_MS;
+  round.discussEndsAt = null;
   return room;
 }
 

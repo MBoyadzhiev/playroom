@@ -1,5 +1,5 @@
 import { PlayerRoom } from "@/components/player-room";
-import { Notice } from "@/components/ui";
+import { HomeLink, Notice } from "@/components/ui";
 import { normalizeCode } from "@/lib/code";
 import Link from "next/link";
 
@@ -12,6 +12,9 @@ export default async function PlayPage({ params }: { params: Promise<{ code: str
         <Link href="/join" className="font-semibold text-coral">
           Въведи код
         </Link>
+        <div className="mt-4">
+          <HomeLink />
+        </div>
       </Notice>
     );
   }

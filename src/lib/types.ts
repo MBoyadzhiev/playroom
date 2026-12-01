@@ -4,6 +4,7 @@ export type Phase =
   | "lobby"
   | "roles"
   | "clues"
+  | "bridge"
   | "vote"
   | "write"
   | "guess"
@@ -24,6 +25,7 @@ export type Phase =
 export type PlayerChip = {
   id: string;
   name: string;
+  avatar: string | null;
   score: number;
   isBot: boolean;
   ready: boolean;
@@ -154,6 +156,10 @@ export type RoomView = {
     pick: boolean;
     bots: boolean;
     clearBots: boolean;
+    talk: boolean;
+    again: boolean;
+    callVote: boolean;
+    end: boolean;
   };
   rule: string;
   beat: string;

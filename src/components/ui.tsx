@@ -1,4 +1,17 @@
+import { Avatar } from "@/components/avatar";
+import Link from "next/link";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+
+export function HomeLink({ className = "" }: { className?: string }) {
+  return (
+    <Link
+      href="/"
+      className={`inline-flex rounded-full px-4 py-2 text-sm font-semibold text-cream ring-1 ring-cream/25 hover:bg-cream/10 ${className}`}
+    >
+      Към началото
+    </Link>
+  );
+}
 
 export function Splash({ label = "Секунда…" }: { label?: string }) {
   return (
@@ -42,6 +55,7 @@ export function BigButton({
 
 export function Chip({
   name,
+  avatar,
   score,
   ready,
   color,
@@ -50,6 +64,7 @@ export function Chip({
   dim,
 }: {
   name: string;
+  avatar?: string | null;
   score: number;
   ready?: boolean;
   color: string;
@@ -59,12 +74,16 @@ export function Chip({
 }) {
   return (
     <span className={`inline-flex items-center gap-2 rounded-full bg-foam py-1.5 pr-3 pl-1.5 text-sm ${dim ? "opacity-45" : ""}`}>
-      <span
-        className="grid size-7 place-items-center rounded-full text-xs font-bold text-ink"
-        style={{ background: color }}
-      >
-        {name.slice(0, 1).toUpperCase()}
-      </span>
+      {avatar ? (
+        <Avatar value={avatar} size={28} />
+      ) : (
+        <span
+          className="grid size-7 place-items-center rounded-full text-xs font-bold text-ink"
+          style={{ background: color }}
+        >
+          {name.slice(0, 1).toUpperCase()}
+        </span>
+      )}
       <span className="font-semibold">
         {name}
         {you ? " · ти" : ""}
