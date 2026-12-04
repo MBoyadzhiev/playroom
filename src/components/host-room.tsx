@@ -98,8 +98,8 @@ export function HostRoom({ code }: { code: string }) {
   const joinUrl = joinOrigin ? `${joinOrigin}/p/${code}` : "";
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-6xl flex-col px-5 py-6 md:px-10">
-      <header className="flex flex-wrap items-start justify-between gap-5">
+    <div className={`host-room ${view.phase === "lobby" ? "" : "host-room-active"} mx-auto flex min-h-dvh max-w-6xl flex-col px-5 py-6 md:px-10`}>
+      <header className="host-room-header flex flex-wrap items-start justify-between gap-5">
         <div>
           <div className="flex flex-wrap items-center gap-3">
             <p className="flex items-center gap-2 text-xs font-semibold tracking-[0.2em] text-muted">
@@ -113,7 +113,7 @@ export function HostRoom({ code }: { code: string }) {
             <RulesButton game={view.game} />
           </div>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="host-room-qr-group flex items-center gap-4">
           <div className="text-right">
             <p className="text-xs font-semibold tracking-[0.18em] text-muted">КОД</p>
             <p className="font-display text-4xl tracking-[0.18em] md:text-5xl">{spacedCode(code)}</p>
@@ -130,11 +130,13 @@ export function HostRoom({ code }: { code: string }) {
               {copied ? "Линкът е копиран" : "Копирай линка"}
             </button>
           </div>
-          <QrCode value={joinUrl} />
+          <div className="host-room-qr">
+            <QrCode value={joinUrl} />
+          </div>
         </div>
       </header>
 
-      <ul className="mt-6 flex flex-wrap gap-2">
+      <ul className="host-room-players mt-6 flex flex-wrap gap-2">
         {view.players.length === 0 ? (
           <li className="text-muted">Още никой не е вътре. Сканирайте кода.</li>
         ) : (
@@ -154,16 +156,16 @@ export function HostRoom({ code }: { code: string }) {
         )}
       </ul>
 
-      <div className="mt-6">
+      <div className="host-room-cue mt-6">
         <CueBar cue={view.cue} large />
       </div>
 
-      <main className="rise flex flex-1 flex-col items-center justify-center py-10 text-center" key={view.beat}>
+      <main className="host-room-stage rise flex flex-1 flex-col items-center justify-center py-10 text-center" key={view.beat}>
         <Stage view={view} onPick={(game) => void run({ type: "pick-game", game })} />
       </main>
 
       {view.impostorSetup && (view.phase === "lobby" || view.reveal?.type === "impostor") ? (
-        <div className="pb-4">
+        <div className="host-room-extra-control pb-4">
           <ImpostorCount
             count={view.impostorSetup.count}
             max={view.impostorSetup.max}
@@ -173,7 +175,7 @@ export function HostRoom({ code }: { code: string }) {
           />
         </div>
       ) : null}
-      <footer className="flex flex-wrap items-center justify-center gap-3 pb-4">
+      <footer className="host-room-footer flex flex-wrap items-center justify-center gap-3 pb-4">
         {view.controls.bots ? (
           <BigButton tone="ghost" disabled={pending} onClick={() => void run({ type: "add-bots" })}>
             Добави ботове

@@ -85,14 +85,29 @@ export function HostParty({ view }: { view: RoomView }) {
 
   if (view.game === "five-second" && view.speaker) {
     return (
-      <div>
+      <div className="w-full max-w-5xl">
         <p className="text-sm font-semibold tracking-[0.16em] text-gold">
-          {view.phase === "perform" ? "КАЖИ ТРИ" : "СЪД"} · {view.speaker.index}/{view.speaker.total}
+          ПЕТ СЕКУНДИ · РЕД {view.speaker.index}/{view.speaker.total}
         </p>
-        <h2 className="font-display mt-3 text-5xl md:text-7xl">{view.speaker.name}</h2>
-        <p className="mt-5 text-3xl">{view.prompt}</p>
-        {view.phase === "perform" ? <Clock deadline={view.deadline} /> : null}
-        <p className="mt-4 text-muted">{view.rule}</p>
+        <section className="host-five-category mt-4 rounded-[2rem] bg-cream px-6 py-8 text-ink md:px-10 md:py-10">
+          <p className="text-xs font-bold tracking-[0.18em] opacity-60">КАТЕГОРИЯ</p>
+          <h2 className="host-five-category-title font-display mt-3 text-4xl leading-tight text-balance md:text-6xl">{view.prompt}</h2>
+        </section>
+        <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="flex flex-col justify-center rounded-3xl border-l-4 border-coral bg-foam px-6 py-4 text-left md:px-8">
+            <p className="text-xs font-bold tracking-[0.16em] text-coral">СЕГА Е РЕД НА</p>
+            <p className="host-five-player-name font-display mt-1 text-4xl md:text-5xl">{view.speaker.name}</p>
+          </div>
+          {view.phase === "perform" ? (
+            <div className="flex items-center justify-between gap-5 rounded-3xl bg-foam px-6 py-4 md:min-w-48 md:flex-col md:justify-center md:gap-0">
+              <p className="text-xs font-bold tracking-[0.16em] text-muted">ОСТАВАТ</p>
+              <Clock deadline={view.deadline} className="mt-0 text-4xl md:text-5xl" />
+            </div>
+          ) : null}
+        </div>
+        <p className="mt-4 text-lg text-muted md:text-xl">
+          {view.phase === "perform" ? "Кажи три различни неща от тази категория, преди да свърши времето." : view.rule}
+        </p>
       </div>
     );
   }
@@ -451,7 +466,7 @@ function GuessBox({
   );
 }
 
-function Clock({ deadline }: { deadline: number | null }) {
+function Clock({ deadline, className = "" }: { deadline: number | null; className?: string }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!deadline) return;
@@ -463,5 +478,5 @@ function Clock({ deadline }: { deadline: number | null }) {
   const minutes = Math.floor(left / 60);
   const seconds = left % 60;
   const label = minutes > 0 ? `${minutes}:${seconds.toString().padStart(2, "0")}` : `${seconds}`;
-  return <p className="mt-4 font-display text-5xl text-gold">{label}</p>;
+  return <p className={`mt-4 font-display text-5xl text-gold ${className}`}>{label}</p>;
 }
