@@ -168,6 +168,59 @@ assert.equal(JSON.stringify(project(guess.room, "host-token")).includes(guess.pl
 
 assert.throws(() => seat(createRoom("ZZZZ", "h", null), "   "), /Името/);
 
+let fiveLobby = createRoom("FIVE", "host-token", "five-second");
+const fivePlayers: Player[] = [];
+for (const name of ["Ива", "Крис", "Мая"]) {
+  const next = seat(fiveLobby, name);
+  fiveLobby = next.room;
+  fivePlayers.push(next.player);
+}
+fiveLobby = apply(
+  fiveLobby,
+  { kind: "player", id: fivePlayers[0]!.id },
+  { type: "suggest-category", text: "  неща   в раницата " },
+  rng,
+).room;
+fiveLobby = apply(
+  fiveLobby,
+  { kind: "player", id: fivePlayers[1]!.id },
+  { type: "suggest-category", text: "Странни звуци" },
+  rng,
+).room;
+fiveLobby = apply(
+  fiveLobby,
+  { kind: "player", id: fivePlayers[0]!.id },
+  { type: "suggest-category", text: "Още една тема" },
+  rng,
+).room;
+fiveLobby = apply(
+  fiveLobby,
+  { kind: "player", id: fivePlayers[0]!.id },
+  { type: "suggest-category", text: "Трета тема" },
+  rng,
+).room;
+assert.throws(
+  () => apply(fiveLobby, { kind: "player", id: fivePlayers[2]!.id }, { type: "suggest-category", text: "СТРАННИ ЗВУЦИ" }, rng),
+  /вече е предложена/,
+);
+assert.throws(
+  () => apply(fiveLobby, { kind: "player", id: fivePlayers[0]!.id }, { type: "suggest-category", text: "Още една" }, rng),
+  /най-много 3/,
+);
+const fiveHostView = project(fiveLobby, "host-token");
+assert.equal(JSON.stringify(fiveHostView).includes("неща в раницата"), false);
+assert.equal(JSON.stringify(fiveHostView).includes("Странни звуци"), false);
+assert.equal(JSON.stringify(project(fiveLobby, fivePlayers[1]!.token)).includes("неща в раницата"), false);
+assert.equal(project(fiveLobby, fivePlayers[0]!.token).categorySuggestionsRemaining, 0);
+assert.equal(project(fiveLobby, fivePlayers[1]!.token).categorySuggestionsRemaining, 2);
+fiveLobby = apply(fiveLobby, { kind: "host" }, { type: "start" }, () => 0.999999).room;
+assert.equal(fiveLobby.round?.game, "five-second");
+assert.equal(fiveLobby.round?.game === "five-second" ? fiveLobby.round.prompt : "", "Трета тема");
+assert.throws(
+  () => apply(fiveLobby, { kind: "player", id: fivePlayers[0]!.id }, { type: "suggest-category", text: "нова тема" }, rng),
+  /лобито/,
+);
+
 function seats(code: string, game: Room["game"], names: string[]) {
   let room = createRoom(code, "host-token", game);
   const players: Player[] = [];

@@ -17,10 +17,12 @@ import {
   partyLynch,
   partyNext,
   partySide,
+  partySuggestCategory,
   partyStroke,
   partySupport,
   partyVote,
   type DrawRound,
+  type FiveCategorySuggestion,
   type FiveRound,
   type PartyRound,
   type Point,
@@ -104,10 +106,11 @@ export type Room = {
   scores: Record<string, number>;
   impostorCount: number;
   used: Record<GameId, string[]>;
+  fiveCategorySuggestions: FiveCategorySuggestion[];
   round: Round | null;
 };
 
-export const ROOM_VERSION = 3;
+export const ROOM_VERSION = 5;
 export const PLAYER_CAP = 16;
 
 export type Actor =
@@ -128,6 +131,7 @@ export type Action =
   | { type: "cross"; targetId: string }
   | { type: "vote"; targetId: string }
   | { type: "answer"; text: string }
+  | { type: "suggest-category"; text: string }
   | { type: "side"; side: Side }
   | { type: "judge"; pass: boolean }
   | { type: "stroke"; points: Point[] }
@@ -175,6 +179,7 @@ export function createRoom(code: string, hostToken: string, game: GameId | null)
       },
       {} as Record<GameId, string[]>,
     ),
+    fiveCategorySuggestions: [],
     round: null,
   };
 }
@@ -211,6 +216,8 @@ export function apply(
       return { room: vote(room, actor, action.targetId, rng) };
     case "answer":
       return { room: answer(room, actor, action.text, rng) };
+    case "suggest-category":
+      return { room: partySuggestCategory(room, actor, action.text) };
     case "side":
       return { room: partySide(room, actor, action.side) };
     case "judge":

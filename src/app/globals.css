@@ -545,6 +545,92 @@ textarea {
   animation: avatar-wiggle 3s ease-in-out infinite;
 }
 
+@media (max-height: 1000px) {
+  .host-room-active {
+    padding-block: 0.5rem;
+    padding-bottom: 0.25rem;
+  }
+
+  .host-room-active .host-room-header {
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .host-room-active .host-room-header h1 {
+    margin-top: 0.15rem;
+    font-size: clamp(1.5rem, 4vh, 2rem);
+  }
+
+  .host-room-active .host-room-header > div:last-child {
+    gap: 0.5rem;
+  }
+
+  .host-room-active .host-room-qr,
+  .host-room-active .host-room-qr > div,
+  .host-room-active .host-room-qr > img {
+    width: 5rem;
+    height: 5rem;
+  }
+
+  .host-room-active .host-room-players {
+    gap: 0.35rem;
+    margin-top: 0.5rem;
+  }
+
+  .host-room-active .host-room-players li > span {
+    gap: 0.4rem;
+    padding: 0.2rem 0.6rem 0.2rem 0.2rem;
+    font-size: 0.75rem;
+  }
+
+  .host-room-active .host-room-players li > span > :first-child {
+    width: 2rem !important;
+    height: 2rem !important;
+  }
+
+  .host-room-active .host-room-cue {
+    margin-top: 0.5rem;
+  }
+
+  .host-room-active .host-room-cue h2 {
+    margin-top: 0.15rem;
+    font-size: clamp(1.5rem, 4.5vh, 2rem);
+  }
+
+  .host-room-active .host-room-cue p:last-child {
+    margin-top: 0.25rem;
+    font-size: 0.875rem;
+    line-height: 1.3;
+  }
+
+  .host-room-active .host-room-stage {
+    min-height: 0;
+    padding-block: 0.5rem;
+  }
+
+  .host-room-active .host-five-category {
+    padding: 1.25rem 1.5rem;
+  }
+
+  .host-room-active .host-five-category-title {
+    font-size: clamp(2rem, 6vh, 3rem);
+  }
+
+  .host-room-active .host-five-player-name {
+    font-size: clamp(2.5rem, 7vh, 3.5rem);
+  }
+
+  .host-room-active .host-room-footer {
+    gap: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .host-room-active .host-room-footer button {
+    padding: 0.55rem 1rem;
+    font-size: 1rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rise,
   .bar,
