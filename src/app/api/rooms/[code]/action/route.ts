@@ -82,6 +82,9 @@ function parseAction(body: Body): Action {
     case "answer":
       if (typeof body.text !== "string") throw new GameError("Напиши отговор.");
       return { type: "answer", text: body.text };
+    case "suggest-category":
+      if (typeof body.text !== "string") throw new GameError("Напиши категория.");
+      return { type: "suggest-category", text: body.text };
     case "side":
       if (body.side !== "left" && body.side !== "right") throw new GameError("Избери страна.");
       return { type: "side", side: body.side };

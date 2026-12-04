@@ -437,7 +437,7 @@ function Body({
   }
 
   if (view.phase === "lobby") {
-    return <Lobby view={view} pending={pending} guiding={guiding} onGuide={onGuide} />;
+    return <Lobby view={view} pending={pending} guiding={guiding} onAct={onAct} onGuide={onGuide} />;
   }
 
   if (view.game === "split" || view.game === "five-second" || view.game === "draw" || view.game === "werewolf") {
@@ -550,14 +550,17 @@ function Lobby({
   view,
   pending,
   guiding,
+  onAct,
   onGuide,
 }: {
   view: RoomView;
   pending: boolean;
   guiding: boolean;
+  onAct: (body: Record<string, unknown>) => Promise<void>;
   onGuide: (body: Record<string, unknown>) => Promise<void>;
 }) {
   const [switching, setSwitching] = useState(false);
+  const [category, setCategory] = useState("");
   const info = gameInfo(view.game);
   return (
     <div className="text-left">
@@ -583,6 +586,42 @@ function Lobby({
           ))}
         </ul>
       </section>
+
+      {view.game === "five-second" ? (
+        <>
+          {view.role === "player" && view.categorySuggestionsRemaining > 0 ? (
+            <form
+              className="mt-6"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (pending || category.trim().length < 3) return;
+                void onAct({ type: "suggest-category", text: category });
+                setCategory("");
+              }}
+            >
+              <label htmlFor="five-category" className="text-sm font-semibold tracking-[0.14em] text-muted">
+                ПРЕДЛОЖИ КАТЕГОРИЯ · ОСТАВАТ {view.categorySuggestionsRemaining}
+              </label>
+              <div className="mt-2 flex gap-2">
+                <input
+                  id="five-category"
+                  value={category}
+                  onChange={(event) => setCategory(event.target.value)}
+                  maxLength={50}
+                  placeholder="Например: неща в раницата"
+                  className="min-w-0 flex-1 rounded-2xl bg-foam px-4 py-3 outline-none ring-cream/15 focus:ring-2"
+                />
+                <BigButton type="submit" disabled={pending || category.trim().length < 3}>
+                  Изпрати
+                </BigButton>
+              </div>
+              <p className="mt-2 text-sm text-muted">
+                До 3 предложения на човек. Категориите са скрити, докато не се паднат.
+              </p>
+            </form>
+          ) : null}
+        </>
+      ) : null}
 
       {guiding ? (
         <section className="mt-6">

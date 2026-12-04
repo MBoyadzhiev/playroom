@@ -193,6 +193,7 @@ export type RoomView = {
   deadline: number | null;
   choice: { left: string; right: string; picked: "left" | "right" | null } | null;
   judge: { picked: boolean | null; youPerform: boolean } | null;
+  categorySuggestionsRemaining: number;
   sketch: {
     youDraw: boolean;
     word: string | null;

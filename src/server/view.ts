@@ -64,6 +64,7 @@ export function project(room: Room, token: string, activePlayerIds: ReadonlySet<
     deadline: deadlineOf(round),
     choice: null,
     judge: null,
+    categorySuggestionsRemaining: 0,
     sketch: null,
     wolf: round?.game === "werewolf" ? wolfBoard(room, round, you?.id ?? null, isHost) : null,
     hat: round?.game === "hat" ? hatBoard(room, round, you?.id ?? null, isHost) : null,
@@ -79,6 +80,15 @@ export function project(room: Room, token: string, activePlayerIds: ReadonlySet<
     beat: beatOf(room),
     cue: cueOf(room, you?.id ?? null, isHost),
   };
+
+  if (!round && room.game === "five-second") {
+    if (you) {
+      view.categorySuggestionsRemaining = Math.max(
+        0,
+        3 - room.fiveCategorySuggestions.filter((suggestion) => suggestion.playerId === you.id).length,
+      );
+    }
+  }
 
   if (round?.game === "five-second") {
     const speakerId = round.playerIds[round.turn];

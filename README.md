@@ -26,7 +26,7 @@ Open these on a laptop that everyone can see. Phones are the controllers.
 
 | Game | Players | What happens |
 | --- | --- | --- |
-| Пет секунди | 3+ | One player has five seconds to say three things from a category out loud. Everyone else judges. It passes only if “yes” beats “no”. |
+| Пет секунди | 3+ | One player has five seconds to say three things from a category out loud. Everyone else judges. It passes only if “yes” beats “no”. Players can add up to three categories each in the lobby. They join the pool immediately and stay hidden until drawn. |
 | Рисувай и познай | 2+ | One phone sees a word and draws with a finger. The drawing appears on the shared screen. Letters and numbers are not allowed. The first exact guess scores 1 for the guesser and 1 for the drawer. |
 
 Each game also has a longer rules sheet inside the app, opened from **Правила** on the card or inside the room.

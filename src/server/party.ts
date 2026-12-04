@@ -1,6 +1,6 @@
 import { deckError, recommendedDeck, scriptFor, type WolfDeck } from "@/lib/wolf-flow";
 import { cardsForRole } from "@/lib/wolf-cards";
-import { drawWords, fiveCategories, splitCards, wrongGuesses, type SplitCard } from "@/server/content";
+import { drawWords, fiveCategories, splitCards, wrongGuesses, type Prompt, type SplitCard } from "@/server/content";
 import {
   displayName,
   GameError,
@@ -34,6 +34,12 @@ export type FiveRound = {
   votes: Record<string, boolean>;
   scored: boolean;
   endsAt: number;
+};
+
+export type FiveCategorySuggestion = {
+  id: string;
+  playerId: string;
+  text: string;
 };
 
 export type DrawRound = {
@@ -110,7 +116,7 @@ export function beginParty(room: Room, rng: () => number) {
     return;
   }
   if (room.game === "five-second") {
-    const picked = pick(fiveCategories, room.used["five-second"], rng);
+    const picked = pick(fiveCategoryPool(room), room.used["five-second"], rng);
     room.used["five-second"] = picked.used;
     room.round = {
       game: "five-second",
@@ -150,6 +156,31 @@ export function beginParty(room: Room, rng: () => number) {
     return;
   }
   throw new GameError("Няма такава игра.");
+}
+
+export function partySuggestCategory(room: Room, actor: Actor, raw: string): Room {
+  if (actor.kind !== "player") throw new GameError("Категорията се предлага от телефон.");
+  if (room.game !== "five-second" || room.round) throw new GameError("Предложенията се приемат в лобито на „Пет секунди“.");
+  if (!room.players.some((player) => player.id === actor.id)) throw new GameError("Нямаш достъп до тази стая.");
+
+  const text = raw.trim().replace(/\s+/g, " ");
+  if (text.length < 3 || text.length > 50) throw new GameError("Категорията трябва да е между 3 и 50 знака.");
+  if (fiveCategories.some((category) => fold(category.text) === fold(text))) {
+    throw new GameError("Тази категория вече е в играта.");
+  }
+  if (room.fiveCategorySuggestions.some((suggestion) => fold(suggestion.text) === fold(text))) {
+    throw new GameError("Тази категория вече е предложена.");
+  }
+  if (room.fiveCategorySuggestions.filter((suggestion) => suggestion.playerId === actor.id).length >= 3) {
+    throw new GameError("Можеш да предложиш най-много 3 категории.");
+  }
+
+  room.fiveCategorySuggestions.push({
+    id: crypto.randomUUID(),
+    playerId: actor.id,
+    text,
+  });
+  return room;
 }
 
 export function partyVote(room: Room, actor: Actor, targetId: string): Room | null {
@@ -647,7 +678,7 @@ function advanceFive(room: Room, rng: () => number): Room {
     beginParty(room, rng);
     return room;
   }
-  const picked = pick(fiveCategories, room.used["five-second"], rng);
+  const picked = pick(fiveCategoryPool(room), room.used["five-second"], rng);
   room.used["five-second"] = picked.used;
   round.turn = nextTurn;
   round.promptId = picked.item.id;
@@ -657,6 +688,14 @@ function advanceFive(room: Room, rng: () => number): Room {
   round.phase = "perform";
   round.endsAt = Date.now() + FIVE_MS;
   return room;
+}
+
+function fiveCategoryPool(room: Room): Prompt[] {
+  return [
+    ...fiveCategories,
+    ...room.fiveCategorySuggestions
+      .map((suggestion) => ({ id: `custom-${suggestion.id}`, text: suggestion.text })),
+  ];
 }
 
 function advanceDraw(room: Room, rng: () => number): Room {
